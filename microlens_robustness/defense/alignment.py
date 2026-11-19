@@ -5,6 +5,8 @@ import torch.nn.functional as F
 
 def visual(feats) -> torch.Tensor:
     """Frames embedding, with the cover standing in for items that have no frames."""
+    if "frames" not in feats:
+        return feats["cover"]
     missing = feats["frames"].abs().sum(1, keepdim=True) == 0
     return torch.where(missing, feats["cover"], feats["frames"])
 

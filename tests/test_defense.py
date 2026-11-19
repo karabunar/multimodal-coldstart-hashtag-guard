@@ -75,3 +75,8 @@ def test_matched_gate_value_preserves_mean_attenuation():
     assert abs(gate.mean().item() - real.mean().item()) < 1e-3
     assert matched_gate_value(torch.zeros(4), 0.25) == 0.0  # clipped at 0
     assert matched_gate_value(real, 0.0) == 1.0
+
+
+def test_alignment_without_frames_key_uses_cover():
+    f = {"text": torch.tensor([[1.0, 0]]), "cover": torch.tensor([[1.0, 0]])}
+    assert alignment(f)[0] == 1.0

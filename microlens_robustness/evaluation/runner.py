@@ -7,7 +7,7 @@ from microlens_robustness.defense.alignment import adaptive_tau, alignment
 from microlens_robustness.defense.controls import (calibrate_constant, matched_gate_value, random_gate_scale,
                                                    shuffled_scale)
 from microlens_robustness.defense.policy import hard_fallback, soft_scale
-from microlens_robustness.evaluation.metrics import auroc, paired_bootstrap, rank_metrics
+from microlens_robustness.evaluation.metrics import auroc, bootstrap_ci, paired_bootstrap, rank_metrics
 from microlens_robustness.models.recommender import Recommender
 from microlens_robustness.models.train import candidate_scores, train, user_matrix
 from microlens_robustness.perturbation.corrupt import (clickbait, drop_modality, hashtag_spam, make_prototype,
@@ -60,8 +60,7 @@ def run_grid(cfg, feats, ctx):
     rows, acc, key_metric = [], {}, f"ndcg@{ks[1] if len(ks) > 1 else ks[0]}"
     for seed in cfg["train_seeds"]:
         models = {}
-        for name, mods in [("text", ["text"]), ("cover", ["cover"]), ("frames", ["frames"]),
-                           ("fusion", cfg["modalities"])]:
+        for name, mods in [(m, [m]) for m in cfg["modalities"]] + [("fusion", cfg["modalities"])]:
             torch.manual_seed(seed)
             models[name] = Recommender(mods, feats["text"].shape[1], cfg["dim"])
             train(models[name], feats, train_ex, id2row, cfg, seed)
@@ -84,14 +83,16 @@ def run_grid(cfg, feats, ctx):
                         fired.float().mean().item(), len(test_rows),
                         matched_gate_value(real_v, fired.float().mean().item()), seed) if on else None}
                 scales = {n: None if sc is None else sc.to(dev) for n, sc in scales.items()}
-                runs = {n: (n, ft, None) for n in ("text", "cover", "frames")}
+                runs = {n: (n, ft, None) for n in cfg["modalities"]}
                 runs |= {n: ("fusion", ft, sc) for n, sc in scales.items()}
                 fh = hard_fallback(ft, test_rows, s_t, tau, warm_rows.tolist()) if on else ft
                 runs["fusion_hard"] = ("fusion", fh, None)
                 for name, (mname, f, sc) in runs.items():
                     scores = candidate_scores(models[mname], users[mname], f, test_rows, sc)
                     m = rank_metrics(scores, targets, ks)
-                    rows.append(dict(model=name, condition=cond, rho=rho, seed=seed, auroc=np.nan
+                    _, lo, hi = bootstrap_ci(m[key_metric], cfg["bootstrap_n"])
+                    rows.append(dict(model=name, condition=cond, rho=rho, seed=seed, n_users=len(targets),
+                                     **{f"{key_metric}_lo": lo, f"{key_metric}_hi": hi}, auroc=np.nan
                                      if cond not in TEXT_CONDS or rho >= 1 else conflict_auroc(
                                          s_t, mask[test_rows]), **{k: v.mean() for k, v in m.items()}))
                     acc.setdefault((name, cond, rho), []).append(m[key_metric])

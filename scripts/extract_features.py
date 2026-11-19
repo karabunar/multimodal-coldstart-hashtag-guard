@@ -54,6 +54,8 @@ def main():
             rows.append(pool_frames(list(e)))
         feats["frames"] = torch.stack(rows)
         print(f"frames {time.time() - t0:.0f}s", flush=True)
+    if not a.frames:
+        (Path(cache) / "frames.pt").unlink(missing_ok=True)  # never leave a stale frames cache behind
     save_feats(feats, ids, cache)
 
 

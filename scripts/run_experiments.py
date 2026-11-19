@@ -30,6 +30,8 @@ def main():
     dev = "cuda" if torch.cuda.is_available() else "cpu"
     feats, ids = load_feats(cfg["paths"]["cache"])
     feats = {k: v.to(dev) for k, v in feats.items()}
+    align_src = "frames" if "frames" in feats else "cover"  # fallback when no frames were extracted
+    cfg["modalities"] = [m for m in cfg["modalities"] if m in feats]
     titles = load_titles(f"{raw}/MicroLens-50k_titles.csv")
     assert build_index(titles)[0] == ids, "cache ids do not match titles; re-run extract_features.py"
     _, id2row = build_index(titles)
@@ -42,8 +44,10 @@ def main():
     df, per_user = run_grid(cfg, feats, ctx)
     df.to_csv(out / "metrics.csv", index=False)
     df[df.auroc.notna()].groupby(["condition", "rho"]).auroc.mean().reset_index().to_csv(out / "auroc.csv", index=False)
-    json.dump({d: verdict(per_user, cfg, d) for d in ("fusion_soft", "fusion_hard")},
-              open(out / "verdict.json", "w"), indent=2, default=float)
+    # fusion_hard has no matched controls, so it is reported in metrics.csv but not judged
+    json.dump({"fusion_soft": verdict(per_user, cfg, "fusion_soft")}, open(out / "verdict.json", "w"), indent=2, default=float)
+    json.dump({"alignment_source": align_src, "modalities": cfg["modalities"], "n_users": int(df.n_users.iloc[0])},
+              open(out / "meta.json", "w"))
     # profiling: one fusion model, one item (embed + alignment + policy) and one user query over all cold-test items
     torch.manual_seed(0)
     m = Recommender(cfg["modalities"], feats["text"].shape[1], cfg["dim"]).to(dev)

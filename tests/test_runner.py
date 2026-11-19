@@ -72,3 +72,20 @@ def test_grid_runs_with_features_on_gpu():
     cfg = {**CFG, "train_seeds": [0]}
     df, _ = run_grid(cfg, {k: v.cuda() for k, v in feats.items()}, ctx)
     assert len(df) == 54
+
+
+def test_grid_without_frames_modality_uses_cover_alignment_and_drops_frames_baseline():
+    feats, ctx = tiny_ctx()
+    feats = {**feats, "frames": torch.zeros_like(feats["cover"])}
+    cfg = {**CFG, "modalities": ["text", "cover"]}
+    df, _ = run_grid(cfg, feats, ctx)
+    assert "frames" not in set(df.model)
+    assert {"text", "cover", "fusion_naive"} <= set(df.model)
+    assert df[df.model == "fusion_soft"]["ndcg@5"].notna().all()
+
+
+def test_grid_reports_n_users_and_confidence_interval():
+    feats, ctx = tiny_ctx()
+    df, _ = run_grid(CFG, feats, ctx)
+    assert (df.n_users > 0).all()
+    assert ((df["ndcg@5_lo"] <= df["ndcg@5"]) & (df["ndcg@5"] <= df["ndcg@5_hi"])).all()
