@@ -89,3 +89,10 @@ def test_grid_reports_n_users_and_confidence_interval():
     df, _ = run_grid(CFG, feats, ctx)
     assert (df.n_users > 0).all()
     assert ((df["ndcg@5_lo"] <= df["ndcg@5"]) & (df["ndcg@5"] <= df["ndcg@5_hi"])).all()
+
+
+def test_drop_visual_works_when_frames_key_is_absent():
+    from microlens_robustness.evaluation.runner import apply_condition
+    feats = {"text": torch.ones(6, 4), "cover": torch.ones(6, 4)}
+    f, m = apply_condition("drop_visual", 1.0, feats, torch.arange(3, 6), {}, 0)
+    assert torch.all(f["cover"][3:] == 0) and torch.all(f["cover"][:3] == 1) and m.sum() == 3

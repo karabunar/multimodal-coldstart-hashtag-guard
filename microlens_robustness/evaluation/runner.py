@@ -35,8 +35,10 @@ def apply_condition(cond, rho, feats, rows, ctx, seed):
         return random_swap(feats, rows, rho, seed)
     if cond == "drop_text":
         return drop_modality(feats, rows, "text", rho, seed)
-    f, m = drop_modality(feats, rows, "frames", rho, seed)  # drop_visual: cover and frames together
-    return drop_modality(f, rows, "cover", rho, seed)[0], m
+    f, m = feats, None  # drop_visual: every visual modality that exists
+    for v in [k for k in ("cover", "frames") if k in feats]:
+        f, m = drop_modality(f, rows, v, rho, seed)
+    return f, m
 
 
 def _rows(ids, id2row):
