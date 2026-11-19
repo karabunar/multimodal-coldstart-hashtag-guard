@@ -5,22 +5,21 @@ from sklearn.metrics import roc_auc_score
 
 def rank_metrics(scores: torch.Tensor, targets: list[set], ks=(10, 20, 50)) -> dict[str, np.ndarray]:
     """Per-user Recall@k, NDCG@k and MRR. `targets` holds candidate column indices."""
-    order = scores.argsort(dim=1, descending=True).cpu().numpy()
-    out = {"mrr": np.zeros(len(targets))}
+    U, C = scores.shape
+    rel = torch.zeros(U, C, device=scores.device, dtype=torch.float64)
+    for u, t in enumerate(targets):
+        rel[u, list(t)] = 1.0
+    hit = rel.gather(1, scores.argsort(dim=1, descending=True))
+    n_t = rel.sum(1)
+    first = (hit.cumsum(1) == 0).sum(1)  # 0-based rank of the first hit; C if none
+    out = {"mrr": torch.where(first < C, 1.0 / (first + 1).double(), torch.zeros(U, device=scores.device, dtype=torch.float64))}
+    disc = 1.0 / torch.log2(torch.arange(2, C + 2, device=scores.device, dtype=torch.float64))
     for k in ks:
-        out[f"recall@{k}"] = np.zeros(len(targets))
-        out[f"ndcg@{k}"] = np.zeros(len(targets))
-    for u, tgt in enumerate(targets):
-        hit = np.array([c in tgt for c in order[u]], dtype=float)
-        pos = np.flatnonzero(hit)
-        out["mrr"][u] = 1.0 / (pos[0] + 1) if len(pos) else 0.0
-        for k in ks:
-            kk = min(k, len(hit))
-            out[f"recall@{k}"][u] = hit[:kk].sum() / len(tgt)
-            disc = 1.0 / np.log2(np.arange(2, kk + 2))
-            ideal = disc[: min(len(tgt), kk)].sum()
-            out[f"ndcg@{k}"][u] = (hit[:kk] * disc).sum() / ideal
-    return out
+        kk = min(k, C)
+        out[f"recall@{k}"] = hit[:, :kk].sum(1) / n_t
+        ideal = disc.cumsum(0)[(n_t.clamp(max=kk) - 1).long()]
+        out[f"ndcg@{k}"] = (hit[:, :kk] * disc[:kk]).sum(1) / ideal
+    return {k: v.cpu().numpy() for k, v in out.items()}
 
 
 def bootstrap_ci(values, n=1000, seed=0):

@@ -39,9 +39,18 @@ def train(model, feats, examples, id2row, cfg, seed=0) -> list[float]:
 
 
 @torch.no_grad()
+def user_matrix(model, feats, id2row, histories) -> torch.Tensor:
+    model.eval()
+    return _user_embs(model, feats, id2row, histories)
+
+
+@torch.no_grad()
+def candidate_scores(model, users, feats, cand_rows, text_scale=None) -> torch.Tensor:
+    model.eval()
+    cand, _ = model.item_embed(feats, cand_rows, text_scale)
+    return model.score(users, cand)
+
+
 def rank_scores(model, feats, id2row, histories, cand_rows, text_scale=None) -> torch.Tensor:
     """Scores [U, C]. Histories use their own (warm) features; text_scale applies to candidates only."""
-    model.eval()
-    u = _user_embs(model, feats, id2row, histories)
-    cand, _ = model.item_embed(feats, cand_rows, text_scale)
-    return model.score(u, cand)
+    return candidate_scores(model, user_matrix(model, feats, id2row, histories), feats, cand_rows, text_scale)
