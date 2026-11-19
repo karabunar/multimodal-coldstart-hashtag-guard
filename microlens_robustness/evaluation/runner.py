@@ -73,6 +73,7 @@ def run_grid(cfg, feats, ctx):
                 s_t, s_v = alignment(ft, test_rows), alignment(fv, val_rows)
                 real_v = soft_scale(s_v, tau, TEMP)
                 fired = s_v < tau
+                dev = feats["text"].device
                 scales = {  # text-weight multipliers per variant (None = untouched)
                     "fusion_naive": None,
                     "fusion_soft": soft_scale(s_t, tau, TEMP) if on else None,
@@ -81,6 +82,7 @@ def run_grid(cfg, feats, ctx):
                     "ctrl_random_gate": random_gate_scale(
                         fired.float().mean().item(), len(test_rows),
                         real_v[fired].mean().item() if fired.any() else 1.0, seed) if on else None}
+                scales = {n: None if sc is None else sc.to(dev) for n, sc in scales.items()}
                 runs = {n: (n, ft, None) for n in ("text", "cover", "frames")}
                 runs |= {n: ("fusion", ft, sc) for n, sc in scales.items()}
                 fh = hard_fallback(ft, test_rows, s_t, tau, warm_rows.tolist()) if on else ft

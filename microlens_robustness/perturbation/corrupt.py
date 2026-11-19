@@ -40,13 +40,13 @@ def hashtag_spam(feats, rows, titles_by_row, tags, encode_text, rho, seed, k=5):
         for r in chosen.tolist():
             pick = torch.randperm(len(tags), generator=g)[:k].tolist()
             spam.append(titles_by_row[r] + " " + " ".join(f"# {tags[i]}" for i in pick))
-        out["text"][chosen] = F.normalize(encode_text(spam), dim=1).to(out["text"].dtype)
+        out["text"][chosen] = F.normalize(encode_text(spam), dim=1).to(out["text"])
     return out, _mask(len(feats["text"]), chosen)
 
 
 def clickbait(feats, rows, prototype, rho, seed):
     out, chosen = _copy(feats), _choose(rows, rho, seed)
-    out["text"][chosen] = prototype.to(out["text"].dtype)
+    out["text"][chosen] = prototype.to(out["text"])
     return out, _mask(len(feats["text"]), chosen)
 
 

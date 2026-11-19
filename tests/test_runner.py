@@ -62,3 +62,13 @@ def test_verdict_detects_defended_beating_controls():
     pu[("fusion_naive", "clean", 0)] = base
     v = verdict(pu, {"bootstrap_n": 50}, defended="fusion_soft")
     assert v["claim_passes"] and v["clean_harm_ok"]
+
+
+def test_grid_runs_with_features_on_gpu():
+    import pytest
+    if not torch.cuda.is_available():
+        pytest.skip("no CUDA")
+    feats, ctx = tiny_ctx()
+    cfg = {**CFG, "train_seeds": [0]}
+    df, _ = run_grid(cfg, {k: v.cuda() for k, v in feats.items()}, ctx)
+    assert len(df) == 54
