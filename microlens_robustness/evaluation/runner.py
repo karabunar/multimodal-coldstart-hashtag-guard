@@ -4,7 +4,8 @@ import torch
 
 from microlens_robustness.data.split import eval_examples, train_examples
 from microlens_robustness.defense.alignment import adaptive_tau, alignment
-from microlens_robustness.defense.controls import (calibrate_constant, random_gate_scale, shuffled_scale)
+from microlens_robustness.defense.controls import (calibrate_constant, matched_gate_value, random_gate_scale,
+                                                   shuffled_scale)
 from microlens_robustness.defense.policy import hard_fallback, soft_scale
 from microlens_robustness.evaluation.metrics import auroc, paired_bootstrap, rank_metrics
 from microlens_robustness.models.recommender import Recommender
@@ -15,7 +16,6 @@ from microlens_robustness.perturbation.corrupt import (clickbait, drop_modality,
 TEXT_CONDS = ["hashtag_spam", "clickbait", "random_swap"]
 CONDITIONS = ["clean"] + TEXT_CONDS + ["drop_text", "drop_visual"]
 CONTROLS = ["ctrl_shuffled", "ctrl_constant", "ctrl_random_gate"]
-TEMP = 0.05
 
 
 def conflict_auroc(s: torch.Tensor, corrupted: torch.Tensor) -> float:
@@ -54,6 +54,7 @@ def run_grid(cfg, feats, ctx):
     targets = [{col[id2row[i]] for i in t} for _, t in ex]
     ctx = dict(ctx, tags=popular_tags(ctx["titles_by_row"], warm_rows.tolist()),
                prototype=make_prototype(feats, warm_rows.tolist(), ctx["views_by_row"]))
+    temp = cfg["temp"]
     tau = adaptive_tau(alignment(feats, warm_rows), cfg["tau_pct"])
     train_ex = train_examples(ctx["histories"], ctx["warm"])
     rows, acc, key_metric = [], {}, f"ndcg@{ks[1] if len(ks) > 1 else ks[0]}"
@@ -71,17 +72,17 @@ def run_grid(cfg, feats, ctx):
                 fv, _ = apply_condition(cond, rho, feats, val_rows, ctx, seed + 1000)
                 on = cond not in ("drop_text", "drop_visual")
                 s_t, s_v = alignment(ft, test_rows), alignment(fv, val_rows)
-                real_v = soft_scale(s_v, tau, TEMP)
+                real_v = soft_scale(s_v, tau, temp)
                 fired = s_v < tau
                 dev = feats["text"].device
                 scales = {  # text-weight multipliers per variant (None = untouched)
                     "fusion_naive": None,
-                    "fusion_soft": soft_scale(s_t, tau, TEMP) if on else None,
-                    "ctrl_shuffled": shuffled_scale(s_t, tau, TEMP, seed) if on else None,
+                    "fusion_soft": soft_scale(s_t, tau, temp) if on else None,
+                    "ctrl_shuffled": shuffled_scale(s_t, tau, temp, seed) if on else None,
                     "ctrl_constant": torch.full((len(test_rows),), calibrate_constant(real_v)) if on else None,
                     "ctrl_random_gate": random_gate_scale(
                         fired.float().mean().item(), len(test_rows),
-                        real_v[fired].mean().item() if fired.any() else 1.0, seed) if on else None}
+                        matched_gate_value(real_v, fired.float().mean().item()), seed) if on else None}
                 scales = {n: None if sc is None else sc.to(dev) for n, sc in scales.items()}
                 runs = {n: (n, ft, None) for n in ("text", "cover", "frames")}
                 runs |= {n: ("fusion", ft, sc) for n, sc in scales.items()}

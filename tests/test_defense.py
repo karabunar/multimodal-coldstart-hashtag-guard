@@ -54,3 +54,24 @@ def test_controls():
     assert abs(calibrate_constant(real) - real.mean().item()) < 1e-6
     rg = random_gate_scale(0.2, 100, 0.1, seed=0)
     assert (rg == 0.1).sum() == 20 and (rg == 1.0).sum() == 80
+
+
+def test_random_gate_is_independent_of_the_corruption_stream():
+    from microlens_robustness.perturbation.corrupt import _choose
+    n, seed = 1000, 3
+    corrupted = torch.zeros(n, dtype=torch.bool)
+    corrupted[_choose(torch.arange(n), 0.5, seed)] = True
+    fired = random_gate_scale(0.5, n, 0.1, seed) < 1
+    precision = (fired & corrupted).sum().item() / fired.sum().item()
+    assert 0.4 < precision < 0.6  # a random gate hits corrupted items at about rho, not always
+
+
+def test_matched_gate_value_preserves_mean_attenuation():
+    from microlens_robustness.defense.controls import matched_gate_value
+    real = torch.tensor([1.0, 1.0, 1.0, 0.2])
+    v = matched_gate_value(real, fire_rate=0.25)
+    assert abs(v - 0.2) < 1e-6
+    gate = random_gate_scale(0.25, 400, v, seed=0)
+    assert abs(gate.mean().item() - real.mean().item()) < 1e-3
+    assert matched_gate_value(torch.zeros(4), 0.25) == 0.0  # clipped at 0
+    assert matched_gate_value(real, 0.0) == 1.0

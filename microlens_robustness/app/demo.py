@@ -6,7 +6,6 @@ from microlens_robustness.defense.policy import soft_scale
 from microlens_robustness.evaluation.runner import apply_condition
 
 CORRUPTIONS = ["clean", "hashtag_spam", "clickbait", "random_swap", "drop_text", "drop_visual"]
-TEMP = 0.05
 
 
 def analyze(item_row, corruption, state, custom_title=None, custom_image=None):
@@ -22,7 +21,7 @@ def analyze(item_row, corruption, state, custom_title=None, custom_image=None):
     if custom_image is not None:
         f["cover"][item_row] = f["frames"][item_row] = torch.nn.functional.normalize(custom_image, dim=-1).flatten()
     s = alignment(f, row)
-    scale = soft_scale(s, tau, TEMP) if corruption not in ("drop_text", "drop_visual") else None
+    scale = soft_scale(s, tau, state.get("temp", 0.01)) if corruption not in ("drop_text", "drop_visual") else None
 
     def audience(ft, sc):
         emb, w = model.item_embed(ft, row, sc)
@@ -41,7 +40,7 @@ def save_state(state, path):
     """Persist everything the Space needs: demo-item features, model weights, tau, prototype, tags, users, titles."""
     ctx = state["ctx"]
     torch.save({"feats": state["feats"], "model": state["model"].state_dict(), "modalities": state["model"].modalities,
-                "dim": state["model"].user_proj.out_features, "tau": state["tau"], "users": state["users"],
+                "dim": state["model"].user_proj.out_features, "tau": state["tau"], "temp": state.get("temp", 0.01), "users": state["users"],
                 "prototype": ctx["prototype"], "tags": ctx["tags"], "titles": state["titles"]}, path)
 
 
@@ -51,7 +50,7 @@ def load_state(path, encode_text):
     model = Recommender(d["modalities"], d["feats"]["text"].shape[1], d["dim"])
     model.load_state_dict(d["model"])
     ctx = dict(titles_by_row=d["titles"], tags=d["tags"], prototype=d["prototype"], encode_text=encode_text)
-    return dict(feats=d["feats"], model=model.eval(), ctx=ctx, tau=d["tau"], users=d["users"]), d["titles"]
+    return dict(feats=d["feats"], model=model.eval(), ctx=ctx, tau=d["tau"], temp=d.get("temp", 0.01), users=d["users"]), d["titles"]
 
 
 def main(space_dir="."):

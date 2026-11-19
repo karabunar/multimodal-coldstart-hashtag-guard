@@ -5,7 +5,7 @@ from microlens_robustness.evaluation.profiling import measure
 from microlens_robustness.evaluation.runner import conflict_auroc, run_grid, verdict
 
 CFG = {"modalities": ["text", "cover", "frames"], "dim": 8, "epochs": 2, "lr": 0.01, "batch_size": 16,
-       "rho": [0.5], "ks": [5], "tau_pct": 10.0, "train_seeds": [0], "bootstrap_n": 50}
+       "rho": [0.5], "ks": [5], "tau_pct": 10.0, "temp": 0.01, "train_seeds": [0], "bootstrap_n": 50}
 
 
 def tiny_ctx(n=120, d=8):

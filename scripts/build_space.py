@@ -61,7 +61,7 @@ def main():
     u = user_matrix(model, feats, id2row, [h for h, _ in users]).cpu()
     sel = torch.tensor([id2row[i] for i in demo_ids])
     tbr = {id2row[i]: t for i, t in titles.items()}
-    state = dict(feats={k: v[sel].cpu() for k, v in feats.items()}, model=model.cpu().eval(), users=u, tau=tau,
+    state = dict(feats={k: v[sel].cpu() for k, v in feats.items()}, model=model.cpu().eval(), users=u, tau=tau, temp=cfg["temp"],
                  titles={r: titles[i] for r, i in enumerate(demo_ids)},
                  ctx=dict(prototype=make_prototype(feats, warm_rows.tolist(), {id2row[i]: v[1] for i, v in views.items()}).cpu(),
                           tags=popular_tags(tbr, warm_rows.tolist())))
