@@ -1,0 +1,11 @@
+torch
+transformers
+numpy
+pandas
+pyyaml
+scikit-learn
+psutil
+pillow
+gradio
+pytest
+pytest-cov

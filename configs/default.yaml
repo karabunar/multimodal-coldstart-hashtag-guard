@@ -1,0 +1,14 @@
+paths: {raw: data, cache: cache, results: results}
+seed: 0
+cold_frac: 0.2
+modalities: [text, cover, frames]
+dim: 128
+epochs: 10
+lr: 0.001
+batch_size: 512
+rho: [0.1, 0.3, 0.5, 1.0]
+ks: [10, 20, 50]
+tau_pct: 10.0
+policy: soft
+bootstrap_n: 1000
+train_seeds: [0, 1, 2]

@@ -1,0 +1,7 @@
+data/
+cache/
+results/
+space/
+__pycache__/
+.coverage
+.pytest_cache/
