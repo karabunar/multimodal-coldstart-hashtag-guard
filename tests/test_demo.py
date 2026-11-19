@@ -1,7 +1,7 @@
 import torch
 
-from microlens_robustness.app.demo import analyze
-from microlens_robustness.models.recommender import Recommender
+from crossmodal_guard.app.demo import analyze
+from crossmodal_guard.models.recommender import Recommender
 
 
 def make_state(n=30, d=8, users=25):
@@ -39,7 +39,7 @@ def test_custom_title_replaces_text_and_drop_visual_has_no_policy():
 
 
 def test_load_state_roundtrip(tmp_path):
-    from microlens_robustness.app.demo import load_state, save_state
+    from crossmodal_guard.app.demo import load_state, save_state
     st = make_state()
     st["titles"] = {i: f"title {i}" for i in range(30)}
     save_state(st, str(tmp_path / "state.pt"))

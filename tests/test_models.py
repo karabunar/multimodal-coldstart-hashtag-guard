@@ -3,7 +3,7 @@ import inspect
 import pytest
 import torch
 
-from microlens_robustness.models.recommender import Recommender
+from crossmodal_guard.models.recommender import Recommender
 
 
 @pytest.fixture

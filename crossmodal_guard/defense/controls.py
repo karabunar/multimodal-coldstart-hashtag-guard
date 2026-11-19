@@ -2,7 +2,7 @@ import torch
 
 SALT = 7919  # keeps control randomness independent of the corruption stream (same seed, different draws)
 
-from microlens_robustness.defense.policy import soft_scale
+from crossmodal_guard.defense.policy import soft_scale
 
 
 def shuffled_scale(s, tau, temp, seed):

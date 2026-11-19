@@ -1,9 +1,9 @@
 """Gradio demo. `analyze` is the pure logic; `build_ui` only wires it to widgets."""
 import torch
 
-from microlens_robustness.defense.alignment import alignment
-from microlens_robustness.defense.policy import soft_scale
-from microlens_robustness.evaluation.runner import apply_condition
+from crossmodal_guard.defense.alignment import alignment
+from crossmodal_guard.defense.policy import soft_scale
+from crossmodal_guard.evaluation.runner import apply_condition
 
 CORRUPTIONS = ["clean", "hashtag_spam", "clickbait", "random_swap", "drop_text", "drop_visual"]
 
@@ -45,7 +45,7 @@ def save_state(state, path):
 
 
 def load_state(path, encode_text):
-    from microlens_robustness.models.recommender import Recommender
+    from crossmodal_guard.models.recommender import Recommender
     d = torch.load(path)
     model = Recommender(d["modalities"], d["feats"]["text"].shape[1], d["dim"])
     model.load_state_dict(d["model"])
@@ -56,7 +56,7 @@ def load_state(path, encode_text):
 def main(space_dir="."):
     """Entry point used by the Space's app.py: lazy CLIP text encoder on CPU, covers from covers/<row>.jpg."""
     import os
-    from microlens_robustness.data.features import clip_encoders
+    from crossmodal_guard.data.features import clip_encoders
     enc = {}
 
     def encode_text(texts):

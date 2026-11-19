@@ -2,15 +2,15 @@ import numpy as np
 import pandas as pd
 import torch
 
-from microlens_robustness.data.split import eval_examples, train_examples
-from microlens_robustness.defense.alignment import adaptive_tau, alignment
-from microlens_robustness.defense.controls import (calibrate_constant, matched_gate_value, random_gate_scale,
+from crossmodal_guard.data.split import eval_examples, train_examples
+from crossmodal_guard.defense.alignment import adaptive_tau, alignment
+from crossmodal_guard.defense.controls import (calibrate_constant, matched_gate_value, random_gate_scale,
                                                    shuffled_scale)
-from microlens_robustness.defense.policy import hard_fallback, soft_scale
-from microlens_robustness.evaluation.metrics import auroc, bootstrap_ci, paired_bootstrap, rank_metrics
-from microlens_robustness.models.recommender import Recommender
-from microlens_robustness.models.train import candidate_scores, train, user_matrix
-from microlens_robustness.perturbation.corrupt import (clickbait, drop_modality, hashtag_spam, make_prototype,
+from crossmodal_guard.defense.policy import hard_fallback, soft_scale
+from crossmodal_guard.evaluation.metrics import auroc, bootstrap_ci, paired_bootstrap, rank_metrics
+from crossmodal_guard.models.recommender import Recommender
+from crossmodal_guard.models.train import candidate_scores, train, user_matrix
+from crossmodal_guard.perturbation.corrupt import (clickbait, drop_modality, hashtag_spam, make_prototype,
                                                        popular_tags, random_swap)
 
 TEXT_CONDS = ["hashtag_spam", "clickbait", "random_swap"]

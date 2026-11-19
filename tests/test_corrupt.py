@@ -1,6 +1,6 @@
 import torch
 
-from microlens_robustness.perturbation.corrupt import (clickbait, drop_modality, hashtag_spam, make_prototype,
+from crossmodal_guard.perturbation.corrupt import (clickbait, drop_modality, hashtag_spam, make_prototype,
                                                        popular_tags, random_swap)
 
 

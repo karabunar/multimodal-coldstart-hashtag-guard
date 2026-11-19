@@ -12,9 +12,9 @@ import torch
 from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from microlens_robustness.config import load_config
-from microlens_robustness.data.features import clip_encoders, encode_in_batches, pool_frames, save_feats
-from microlens_robustness.data.loaders import build_index, load_titles
+from crossmodal_guard.config import load_config
+from crossmodal_guard.data.features import clip_encoders, encode_in_batches, pool_frames, save_feats
+from crossmodal_guard.data.loaders import build_index, load_titles
 
 
 def cover_images(zf, ids, bs):

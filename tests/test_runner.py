@@ -1,8 +1,8 @@
 import numpy as np
 import torch
 
-from microlens_robustness.evaluation.profiling import measure
-from microlens_robustness.evaluation.runner import conflict_auroc, run_grid, verdict
+from crossmodal_guard.evaluation.profiling import measure
+from crossmodal_guard.evaluation.runner import conflict_auroc, run_grid, verdict
 
 CFG = {"modalities": ["text", "cover", "frames"], "dim": 8, "epochs": 2, "lr": 0.01, "batch_size": 16,
        "rho": [0.5], "ks": [5], "tau_pct": 10.0, "temp": 0.01, "train_seeds": [0], "bootstrap_n": 50}
@@ -92,7 +92,7 @@ def test_grid_reports_n_users_and_confidence_interval():
 
 
 def test_drop_visual_works_when_frames_key_is_absent():
-    from microlens_robustness.evaluation.runner import apply_condition
+    from crossmodal_guard.evaluation.runner import apply_condition
     feats = {"text": torch.ones(6, 4), "cover": torch.ones(6, 4)}
     f, m = apply_condition("drop_visual", 1.0, feats, torch.arange(3, 6), {}, 0)
     assert torch.all(f["cover"][3:] == 0) and torch.all(f["cover"][:3] == 1) and m.sum() == 3

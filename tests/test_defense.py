@@ -1,8 +1,8 @@
 import torch
 
-from microlens_robustness.defense.alignment import adaptive_tau, alignment
-from microlens_robustness.defense.controls import calibrate_constant, constant_scale, random_gate_scale, shuffled_scale
-from microlens_robustness.defense.policy import hard_fallback, soft_scale
+from crossmodal_guard.defense.alignment import adaptive_tau, alignment
+from crossmodal_guard.defense.controls import calibrate_constant, constant_scale, random_gate_scale, shuffled_scale
+from crossmodal_guard.defense.policy import hard_fallback, soft_scale
 
 
 def test_alignment_cosine_and_zero_text_no_nan():
@@ -57,7 +57,7 @@ def test_controls():
 
 
 def test_random_gate_is_independent_of_the_corruption_stream():
-    from microlens_robustness.perturbation.corrupt import _choose
+    from crossmodal_guard.perturbation.corrupt import _choose
     n, seed = 1000, 3
     corrupted = torch.zeros(n, dtype=torch.bool)
     corrupted[_choose(torch.arange(n), 0.5, seed)] = True
@@ -67,7 +67,7 @@ def test_random_gate_is_independent_of_the_corruption_stream():
 
 
 def test_matched_gate_value_preserves_mean_attenuation():
-    from microlens_robustness.defense.controls import matched_gate_value
+    from crossmodal_guard.defense.controls import matched_gate_value
     real = torch.tensor([1.0, 1.0, 1.0, 0.2])
     v = matched_gate_value(real, fire_rate=0.25)
     assert abs(v - 0.2) < 1e-6

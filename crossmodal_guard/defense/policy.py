@@ -1,7 +1,7 @@
 import torch
 import torch.nn.functional as F
 
-from microlens_robustness.defense.alignment import visual
+from crossmodal_guard.defense.alignment import visual
 
 
 def soft_scale(s: torch.Tensor, tau: float, temp: float = 0.05) -> torch.Tensor:

@@ -1,4 +1,4 @@
-from microlens_robustness.config import load_config
+from crossmodal_guard.config import load_config
 
 
 def test_load_config_has_required_keys():

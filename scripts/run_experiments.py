@@ -9,16 +9,16 @@ import pandas as pd
 import torch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from microlens_robustness.config import load_config
-from microlens_robustness.data.features import clip_encoders, load_feats
-from microlens_robustness.data.loaders import build_index, load_pairs, load_titles, load_views
-from microlens_robustness.data.split import split_items, train_examples
-from microlens_robustness.defense.alignment import adaptive_tau, alignment
-from microlens_robustness.defense.policy import soft_scale
-from microlens_robustness.evaluation.profiling import measure
-from microlens_robustness.evaluation.runner import run_grid, verdict
-from microlens_robustness.models.recommender import Recommender
-from microlens_robustness.models.train import train
+from crossmodal_guard.config import load_config
+from crossmodal_guard.data.features import clip_encoders, load_feats
+from crossmodal_guard.data.loaders import build_index, load_pairs, load_titles, load_views
+from crossmodal_guard.data.split import split_items, train_examples
+from crossmodal_guard.defense.alignment import adaptive_tau, alignment
+from crossmodal_guard.defense.policy import soft_scale
+from crossmodal_guard.evaluation.profiling import measure
+from crossmodal_guard.evaluation.runner import run_grid, verdict
+from crossmodal_guard.models.recommender import Recommender
+from crossmodal_guard.models.train import train
 
 
 def main():

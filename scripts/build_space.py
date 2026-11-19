@@ -11,16 +11,16 @@ import torch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from microlens_robustness.app.demo import save_state
-from microlens_robustness.config import load_config
-from microlens_robustness.data.features import load_feats
-from microlens_robustness.data.loaders import build_index, load_pairs, load_titles
-from microlens_robustness.data.split import eval_examples, split_items, train_examples
-from microlens_robustness.defense.alignment import adaptive_tau, alignment
-from microlens_robustness.models.recommender import Recommender
-from microlens_robustness.models.train import train, user_matrix
-from microlens_robustness.perturbation.corrupt import make_prototype, popular_tags
-from microlens_robustness.data.loaders import load_views
+from crossmodal_guard.app.demo import save_state
+from crossmodal_guard.config import load_config
+from crossmodal_guard.data.features import load_feats
+from crossmodal_guard.data.loaders import build_index, load_pairs, load_titles
+from crossmodal_guard.data.split import eval_examples, split_items, train_examples
+from crossmodal_guard.defense.alignment import adaptive_tau, alignment
+from crossmodal_guard.models.recommender import Recommender
+from crossmodal_guard.models.train import train, user_matrix
+from crossmodal_guard.perturbation.corrupt import make_prototype, popular_tags
+from crossmodal_guard.data.loaders import load_views
 
 README = """---
 title: Cross-modal conflict inspector
@@ -71,9 +71,9 @@ def main():
     with zipfile.ZipFile(f"{raw}/MicroLens-50k_covers.zip") as zf:
         for r, i in enumerate(demo_ids):
             (out / "covers" / f"{r}.jpg").write_bytes(zf.read(f"MicroLens-50k_covers/{i}.jpg"))
-    shutil.copytree(ROOT / "microlens_robustness", out / "microlens_robustness",
+    shutil.copytree(ROOT / "crossmodal_guard", out / "crossmodal_guard",
                     ignore=shutil.ignore_patterns("__pycache__", "tests"))
-    (out / "app.py").write_text("from microlens_robustness.app.demo import main\n\nmain()\n")
+    (out / "app.py").write_text("from crossmodal_guard.app.demo import main\n\nmain()\n")
     (out / "README.md").write_text(README)
     (out / "requirements.txt").write_text("torch\ntransformers\nhuggingface-hub<1.0\ngradio<6\nscikit-learn\npandas\npyyaml\nnumpy\npillow\n")
 

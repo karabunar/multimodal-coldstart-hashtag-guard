@@ -1,6 +1,6 @@
 import torch
 
-from microlens_robustness.data.features import encode_in_batches, load_feats, pool_frames, save_feats
+from crossmodal_guard.data.features import encode_in_batches, load_feats, pool_frames, save_feats
 
 
 def fake_encoder(xs):
