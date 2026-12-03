@@ -1,0 +1,53 @@
+{
+  "split": 1,
+  "agreement": {
+    "kappa": 0.1066282420749279,
+    "n": 70,
+    "observed": 0.5571428571428572,
+    "usable": false
+  },
+  "labels_used": "human",
+  "evidence": false,
+  "note": "kappa < 0.6: AI labels are not evidence; human subset only, descriptive",
+  "counts": {
+    "claude": {
+      "uyumlu": 205,
+      "uyumsuz": 1,
+      "emin değil": 46,
+      "genel": 83
+    },
+    "human": {
+      "uyumlu": 52,
+      "uyumsuz": 17,
+      "emin değil": 1,
+      "genel": 0
+    }
+  },
+  "template": "{}",
+  "guard": {
+    "tag_pct": 30,
+    "title_pct": 40,
+    "fallback": "repair",
+    "k": 10
+  },
+  "tag_tau": 0.0037749530747532845,
+  "metrics": {
+    "n_pos": 17,
+    "n_neg": 52,
+    "counts": {
+      "uyumlu": 52,
+      "uyumsuz": 17,
+      "emin değil": 1,
+      "genel": 0
+    },
+    "auroc": 0.659502262443439,
+    "precision": 0.4,
+    "recall": 0.5882352941176471,
+    "drop_rate": {
+      "uyumlu": 0.28846153846153844,
+      "uyumsuz": 0.5882352941176471,
+      "emin değil": 0.0,
+      "genel": NaN
+    }
+  }
+}
