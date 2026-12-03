@@ -53,6 +53,19 @@ def test_absent_text_has_no_influence(make):
     assert torch.allclose(a, b, atol=1e-6)
 
 
+def test_fusion_absent_text_gets_zero_gate_weight():
+    users = user_matrix(MODEL, FEATS, ID2ROW, HIST)
+    with torch.no_grad():
+        x = {m: FEATS[m][ROWS] for m in MODS}
+        x["text"] = torch.zeros_like(x["text"])
+        w = torch.softmax(MODEL.gate(torch.cat([x[m] for m in MODS], dim=1)), dim=1)
+        w_cover, w_frames = w[:, 1:2], w[:, 2:3]  # text weight dropped, the other two renormalised
+        item = (w_cover * MODEL.towers["cover"](x["cover"])
+                + w_frames * MODEL.towers["frames"](x["frames"])) / (w_cover + w_frames)
+    got = GatedFusion(MODEL, FEATS, ID2ROW).score(HIST, FEATS, ROWS, torch.zeros(len(ROWS), dtype=bool))
+    assert torch.allclose(got, users @ item.T, atol=1e-6)
+
+
 @pytest.mark.parametrize("make", MAKERS)
 def test_presence_is_per_candidate(make):
     r = make(FEATS)

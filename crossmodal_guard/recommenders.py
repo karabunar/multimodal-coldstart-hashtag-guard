@@ -11,7 +11,8 @@ from crossmodal_guard.model import candidate_scores, user_matrix
 
 
 class GatedFusion:
-    """A trained Recommender; an absent text gets gate weight 0."""
+    """A trained Recommender; an absent text gets gate weight 0.
+    A text-only model therefore has nothing left for an absent candidate and scores it 0."""
 
     def __init__(self, model, feats_warm, id2row):
         self.model, self.feats_warm, self.id2row = model, feats_warm, id2row
