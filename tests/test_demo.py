@@ -1,66 +1,321 @@
+import json
+import shutil
+from dataclasses import replace
+
+import pytest
 import torch
+import torch.nn.functional as F
 
-from crossmodal_guard.demo import analyze
-from crossmodal_guard.model import Recommender
+from crossmodal_guard import demo
+from crossmodal_guard.demo import DemoState, analyze, audience, build_ui, load_state, save_state
+from crossmodal_guard.guard import Guard, GuardParams, TextCache
+from crossmodal_guard.model import Recommender, user_matrix
+from crossmodal_guard.recommenders import GatedFusion
+from tests.fakes import DIM, basis, encode
+
+NAMES = ("cat", "dog", "car", "food")
+GALLERY_TAGS = [("cat", "kitten")] * 12 + [("cat", "pet", "Cute Cat")] * 8 + [("car", "engine")] * 20
+FRAMES_CAT = torch.stack([basis("cat")] * 3)
 
 
-def make_state(n=30, d=8, users=25, tau=0.9):
+def make_state(fallback="repair", verdict=None, n_users=60) -> DemoState:
     torch.manual_seed(0)
-    base = torch.nn.functional.normalize(torch.randn(n, d), dim=1)
-    feats = {"text": base.clone(), "cover": base.clone(), "frames": base.clone()}
-    model = Recommender(["text", "cover", "frames"], d, 8)
-    proto = torch.nn.functional.normalize(torch.randn(d), dim=0)
-    ctx = dict(titles_by_row={i: f"t # tag{i % 3}" for i in range(n)}, tags=["a", "b", "c"], prototype=proto,
-               encode_text=lambda xs: torch.randn(len(xs), d))
-    repair = torch.nn.functional.normalize(torch.randn(n, d), dim=1)
-    return dict(feats=feats, model=model, ctx=ctx, tau=tau, users=torch.randn(users, 8), mu=torch.zeros(d), repair=repair)
+    gallery = torch.stack([basis("cat")] * 20 + [basis("car")] * 20)
+    guard = Guard(GuardParams(tag_pct=10.0, title_pct=10.0, fallback=fallback, k=3), mu=torch.zeros(DIM),
+                  tag_tau=0.5, title_tau=0.5, warm_scores=torch.linspace(0, 1, 50), pool_visual=gallery,
+                  pool_text=gallery.clone(), text_cache=TextCache(encode))
+    showcase = torch.stack([basis(NAMES[i % 4]) for i in range(12)])
+    return DemoState(guard=guard, model=Recommender(["text", "cover", "frames"], DIM, 4).eval(),
+                     users=torch.randn(n_users, 4), user_histories=[[i % 12, (i * 5 + 1) % 12] for i in range(n_users)],
+                     showcase_feats={m: showcase.clone() for m in ("text", "cover", "frames")},
+                     gallery_visual=gallery, gallery_tags=GALLERY_TAGS,
+                     items={7: {"title": "cat # cat", "frames": FRAMES_CAT.clone()},
+                            9: {"title": "", "frames": torch.stack([basis("car")])}},
+                     verdict=verdict)
 
 
-def test_corrupted_item_has_lower_alignment_and_is_repaired_when_below_tau():
+STATE = make_state()
+
+
+def test_analyze_flags_tag_and_changes_nothing_for_matching_title():
+    ok = analyze(FRAMES_CAT, "cat # cat", STATE)
+    assert ok.decision.action == "keep" and ok.before == ok.after and ok.warnings == []
+    bad = analyze(FRAMES_CAT, "cat # cat # car", STATE)
+    assert bad.decision.action == "clean" and len(bad.frame_scores) == len(FRAMES_CAT)
+    assert [t.tag for t in bad.decision.tags if t.dropped] == ["car"]
+    assert len(ok.before) == 8 and len(set(ok.before)) == 8 and set(ok.before) <= set(range(12))
+
+
+def test_frame_scores_are_the_similarity_of_the_original_title_to_each_frame():
+    frames = torch.stack([basis("cat"), 3 * basis("car")])
+    assert analyze(frames, "car", STATE).frame_scores == pytest.approx([0.0, 1.0])
+
+
+def test_item_visual_is_the_pool_of_unit_frames():
+    frames = torch.stack([10 * basis("car"), basis("cat"), basis("cat")])
+    d = analyze(frames, "cat", STATE).decision
+    assert d.title_score == pytest.approx(2 / 5 ** 0.5)
+
+
+@pytest.mark.parametrize("fallback", ["repair", "visual_only"])
+def test_before_and_after_apply_the_model_to_the_original_and_the_guard_text(fallback):
+    st = make_state(fallback)
+    out = analyze(FRAMES_CAT, "car", st)
+    assert out.decision.action == fallback
+    visual = basis("cat")[None]
+    rec = GatedFusion(st.model, {}, {})
+
+    def expected(text, present):
+        feats = {"text": text[None].clone(), "cover": visual, "frames": visual}
+        with torch.no_grad():
+            if not present:
+                feats["text"] = torch.zeros_like(visual)
+            emb, _ = rec.model.item_embed(feats, torch.tensor([0]),
+                                          text_scale=None if present else torch.zeros(1))
+        return audience(emb[0], st)
+
+    assert out.before == expected(basis("car"), True)
+    assert out.after == expected(out.decision.text, out.decision.text_present)
+
+
+def test_absent_text_embedding_matches_gated_fusion():
     st = make_state()
-    clean, bad = analyze(3, "clean", st), analyze(3, "clickbait", st)
-    assert bad["score"] < clean["score"]
-    assert bad["repaired"] and not analyze(3, "clickbait", {**st, "tau": -1.0})["repaired"]
+    visual, text = basis("cat"), basis("car")
+    feats = {"text": text[None], "cover": visual[None], "frames": visual[None]}
+    want = GatedFusion(st.model, st.showcase_feats, {i: i for i in range(12)}).score(
+        st.user_histories, feats, torch.tensor([0]), torch.tensor([False]))[:, 0]
+    users = user_matrix(st.model, st.showcase_feats, {i: i for i in range(12)}, st.user_histories)
+    got = users @ demo.item_embedding(st.model, visual, text, present=False)
+    assert torch.allclose(got, want)
 
 
-def test_defended_audience_is_the_model_applied_to_the_repaired_text():
+def test_audience_counts_showcase_rows_among_the_fifty_best_users():
     st = make_state()
-    out = analyze(3, "clickbait", st)
-    assert out["repaired"]
-    f = {k: v.clone() for k, v in st["feats"].items()}
-    f["text"][3] = st["repair"][3]
-    emb, _ = st["model"].item_embed(f, torch.tensor([3]))
-    assert out["recs_defended"] == st["model"].score(st["users"], emb)[:, 0].topk(10).indices.tolist()
+    users = torch.zeros(60, 4)
+    users[:, 0] = torch.arange(60, 0, -1)  # users 50..59 are the ten worst
+    histories = [[3, 1] if i < 30 else [1] if i < 50 else [11] for i in range(60)]
+    st = replace(st, users=users, user_histories=histories)
+    assert audience(torch.tensor([1.0, 0, 0, 0]), st) == [1, 3]
+    assert audience(torch.tensor([[-1.0, 0, 0, 0]]), st)[0] == 1 and 11 in audience(torch.tensor([-1.0, 0, 0, 0]), st)
 
 
-def test_alignment_score_uses_the_hub_mean():
+def test_audience_returns_at_most_eight_rows():
+    st = replace(make_state(), user_histories=[list(range(12))] * 60)
+    assert audience(torch.ones(4), st) == list(range(8))
+
+
+def test_suggestions_are_frequent_tags_of_the_visual_neighbours_not_in_the_title():
+    out = analyze(FRAMES_CAT, "hello # CAT", STATE)
+    assert out.suggestions == ["kitten", "Cute Cat", "pet"]
+    assert "car" not in out.suggestions and len(analyze(FRAMES_CAT, "x", STATE).suggestions) <= 5
+
+
+def test_turkish_title_warns():
+    assert analyze(FRAMES_CAT, "güzel kedi # cat", STATE).warnings
+    assert "English" in analyze(FRAMES_CAT, "ŞEKER # cat", STATE).warnings[0]
+
+
+@pytest.mark.parametrize("title", ["", "   ", None, "##", "#", "# car"])
+def test_empty_or_degenerate_titles_fall_back_without_crashing(title):
+    out = analyze(FRAMES_CAT, title, STATE)
+    assert out.decision.action == "repair" and len(out.frame_scores) == 3 and out.after
+
+
+def test_empty_title_warns_and_scores_nothing():
+    out = analyze(FRAMES_CAT, "  ", STATE)
+    assert out.frame_scores == [0.0] * 3 and "empty" in out.warnings[0]
+
+
+def test_no_visual_signal_keeps_the_title_and_suggests_nothing():
+    out = analyze(torch.empty(0, DIM), "car # car", STATE)
+    assert out.decision.action == "keep" and out.suggestions == [] and out.frame_scores == []
+    assert out.before == out.after and any("visual" in w for w in out.warnings)
+
+
+def test_state_rejects_histories_outside_the_showcase():
+    with pytest.raises(ValueError, match="showcase"):
+        replace(make_state(), user_histories=[[12]])
+
+
+def test_state_rejects_a_guard_whose_pool_is_not_the_gallery():
     st = make_state()
-    plain = analyze(3, "clean", st)["score"]
-    shifted = analyze(3, "clean", {**st, "mu": torch.ones(8) / 8 ** 0.5})["score"]
-    assert shifted != plain
+    with pytest.raises(ValueError, match="gallery"):
+        replace(st, gallery_visual=torch.randn(40, DIM))
+    with pytest.raises(ValueError, match="gallery"):
+        replace(st, gallery_tags=GALLERY_TAGS[:-1])
 
 
-def test_recommendation_lists_have_ten_unique_ids():
-    out = analyze(3, "random_swap", make_state())
-    for k in ("recs_clean", "recs_corrupted", "recs_defended"):
-        assert len(out[k]) == 10 and len(set(out[k])) == 10
+@pytest.mark.parametrize("title", ["cat # car", "car # car", "", "cat # cat"])
+def test_state_roundtrip(tmp_path, title):
+    save_state(STATE, tmp_path / "s.pt")
+    r = load_state(tmp_path / "s.pt", encode)
+    a, b = analyze(FRAMES_CAT, title, STATE), analyze(FRAMES_CAT, title, r)
+    assert (a.before, a.after, a.suggestions, a.frame_scores) == (b.before, b.after, b.suggestions, b.frame_scores)
+    assert a.decision.action == b.decision.action and torch.equal(a.decision.text, b.decision.text)
+    assert r.guard.params == STATE.guard.params and r.items.keys() == STATE.items.keys() and r.verdict is None
 
 
-def test_custom_title_replaces_text_and_drop_conditions_are_never_repaired():
+def test_saved_state_holds_only_demo_data(tmp_path):
+    big = torch.randn(5000, DIM)
     st = make_state()
-    out = analyze(3, "clean", st, custom_title="totally unrelated words")
-    assert out["score"] != analyze(3, "clean", st)["score"]
-    for c in ("drop_text", "drop_visual"):
-        r = analyze(3, c, st)
-        assert not r["repaired"] and r["weights_after"] == r["weights_before"]
+    gallery = big[:40]  # a view: saving it naively would ship all 5000 rows
+    gallery.copy_(st.gallery_visual)
+    guard = st.guard
+    guard.pool_visual = gallery
+    guard.text_cache(["secret warm title"])
+    st = replace(st, gallery_visual=gallery, users=big[100:160, :4],
+                      items={7: {"title": "cat", "frames": FRAMES_CAT, "extra": "secret warm title"}})
+    save_state(st, tmp_path / "s.pt")
+    assert (tmp_path / "s.pt").stat().st_size < 60_000
+    assert b"secret warm title" not in (tmp_path / "s.pt").read_bytes()
+    d = torch.load(tmp_path / "s.pt", weights_only=True)
+    assert set(d) == {"guard", "model", "users", "user_histories", "showcase_feats", "gallery_visual", "gallery_tags",
+                      "items"}
+    assert set(d["items"][7]) == {"title", "frames"}
 
 
-def test_load_state_roundtrip(tmp_path):
-    from crossmodal_guard.demo import load_state, save_state
-    st = make_state()
-    st["titles"] = {i: f"title {i}" for i in range(30)}
-    save_state(st, str(tmp_path / "state.pt"))
-    st2, titles = load_state(str(tmp_path / "state.pt"), st["ctx"]["encode_text"])
-    assert titles[5] == "title 5" and st2["tau"] == 0.9
-    a, b = analyze(3, "clickbait", st), analyze(3, "clickbait", st2)
-    assert a["recs_defended"] == b["recs_defended"] and abs(a["score"] - b["score"]) < 1e-6
+def test_verdict_shipped_next_to_the_state_is_loaded(tmp_path):
+    save_state(STATE, tmp_path / "s.pt")
+    verdict = {"combined": {"c1": True, "c2": False, "c5": None}}
+    (tmp_path / "verdict.json").write_text(json.dumps(verdict))
+    assert load_state(tmp_path / "s.pt", encode).verdict == verdict
+
+
+def test_broken_verdict_file_counts_as_pending(tmp_path):
+    save_state(STATE, tmp_path / "s.pt")
+    (tmp_path / "verdict.json").write_text("{not json")
+    assert load_state(tmp_path / "s.pt", encode).verdict is None
+
+
+@pytest.mark.parametrize("verdict", [None, {}, [], {"combined": 3}])
+def test_scope_note_says_pending_without_a_usable_verdict(verdict):
+    note = demo.scope_note(make_state(verdict=verdict))
+    assert "pending" in note and "English" in note and "approxim" in note
+    assert "Met:" not in note
+
+
+def test_scope_note_lists_met_and_unmet_criteria():
+    note = demo.scope_note(make_state(verdict={"combined": {
+        "c1": True, "c2": False, "c3": True, "c4": True, "c5": None, "c6": False, "c7": True}}))
+    met = note.split("**Met:**")[1].split("**Not met:**")[0]
+    unmet = note.split("**Not met:**")[1].split("**Undetermined:**")[0]
+    undetermined = note.split("**Undetermined:**")[1]
+    assert all(c in met for c in ("C1", "C3", "C4", "C7")) and "C2" not in met
+    assert "C2" in unmet and "C6" in unmet and "C5" in undetermined and "pending" not in note
+
+
+def test_scope_note_marks_criteria_the_verdict_omits_as_undetermined():
+    note = demo.scope_note(make_state(verdict={"c1": True}))
+    assert "C1" in note.split("**Not met:**")[0] and "C7" in note.split("**Undetermined:**")[1]
+
+
+@pytest.mark.parametrize("title,fallback,action,words", [
+    ("cat # cat", "repair", "keep", "match"),
+    ("cat # cat # car", "repair", "clean", "1 hashtag"),
+    ("car", "repair", "repair", "similar"),
+    ("car", "visual_only", "visual_only", "video alone"),
+    ("", "repair", "repair", "no usable title"),
+])
+def test_reason_is_one_sentence_about_the_action(title, fallback, action, words):
+    d = analyze(FRAMES_CAT, title, make_state(fallback)).decision
+    text = demo.reason(d)
+    assert d.action == action and words in text and text.count(". ") == 0 and text.endswith(".")
+
+
+def test_reason_without_visual_signal():
+    assert "no visual" in demo.reason(analyze(torch.empty(0, DIM), "car", STATE).decision)
+
+
+def fake_images(images):
+    return torch.stack([basis("cat") for _ in images])
+
+
+def covers(tmp_path):
+    for name in [f"item_{k}" for k in (7, 9)] + [f"showcase_{r}" for r in range(12)]:
+        (tmp_path / f"{name}.jpg").write_bytes(b"x")
+    return lambda kind, key: str(tmp_path / f"{kind}_{key}.jpg")
+
+
+def inspect(source, tmp_path, key=7, video=None, image=None, title="cat # cat # car"):
+    return demo.inspect(STATE, fake_images, covers(tmp_path), source, key, video, image, title)
+
+
+def test_inspect_ready_item_renders_every_panel_without_user_ids(tmp_path):
+    decision, warnings, tags, frames, suggestions, before, after = inspect(demo.READY, tmp_path)
+    assert "CLEAN" in decision and warnings == ""
+    assert [row[0] for row in tags] == ["#cat", "#car"] and [row[2] for row in tags] == ["matches", "removed"]
+    assert len(frames) == 3 and frames[0][0] == 1
+    assert "#kitten" in suggestions
+    assert len(before) == 8 and all("showcase_" in p for p in before + after)
+    assert "user" not in (decision + suggestions).lower()
+
+
+def test_inspect_truncates_an_oversized_title(tmp_path):
+    out = inspect(demo.READY, tmp_path, title="cat " * 1000 + "# car")
+    assert out[2] == []
+
+
+def test_inspect_skips_missing_covers(tmp_path):
+    out = demo.inspect(STATE, fake_images, None, demo.READY, 7, None, None, "cat")
+    assert out[5] == [] and out[6] == []
+
+
+def test_inspect_cover_image(tmp_path):
+    from PIL import Image
+    out = inspect(demo.COVER, tmp_path, image=Image.new("RGBA", (8, 8)))
+    assert len(out[3]) == 1
+
+
+@pytest.mark.skipif(not shutil.which("ffmpeg"), reason="ffmpeg is not installed")
+def test_inspect_video(tmp_path):
+    from tests.test_video import make_video
+    make_video(tmp_path / "v.mp4", 2)
+    assert len(inspect(demo.VIDEO, tmp_path, video=str(tmp_path / "v.mp4"))[3]) == 2
+
+
+def test_unreadable_upload_becomes_a_gradio_error(tmp_path):
+    import gradio as gr
+    (tmp_path / "x.mp4").write_bytes(b"not a video")
+    with pytest.raises(gr.Error, match="video"):
+        inspect(demo.VIDEO, tmp_path, video=str(tmp_path / "x.mp4"))
+
+
+@pytest.mark.parametrize("source,key", [(demo.VIDEO, 7), (demo.COVER, 7), (demo.READY, None), (demo.READY, 1234)])
+def test_missing_input_becomes_a_gradio_error(tmp_path, source, key):
+    import gradio as gr
+    with pytest.raises(gr.Error):
+        inspect(source, tmp_path, key=key)
+
+
+@pytest.mark.parametrize("items", [None, {}])
+def test_build_ui(tmp_path, items):
+    import gradio as gr
+    st = make_state() if items is None else replace(make_state(), items=items)
+    assert isinstance(build_ui(st, fake_images, covers(tmp_path)), gr.Blocks)
+
+
+def test_main_loads_the_space_directory_and_encodes_lazily(tmp_path, monkeypatch):
+    import gradio as gr
+
+    from crossmodal_guard import data
+    save_state(STATE, tmp_path / "state.pt")
+    loaded, seen = [], {}
+
+    def fake_clip(device):
+        loaded.append(device)
+        return encode, fake_images
+
+    def fake_build(state, encode_images, cover_path):
+        seen.update(state=state, encode_images=encode_images, cover_path=cover_path)
+        return gr.Blocks()
+
+    monkeypatch.setattr(data, "clip_encoders", fake_clip)
+    monkeypatch.setattr(demo, "build_ui", fake_build)
+    monkeypatch.setattr(gr.Blocks, "launch", lambda self, **kw: seen.update(launch=kw))
+    demo.main(str(tmp_path))
+    assert loaded == []
+    assert seen["encode_images"]([1, 2]).shape == (2, DIM)
+    assert analyze(FRAMES_CAT, "cat # car", seen["state"]).decision.action == "clean"
+    assert loaded == ["cpu"]
+    assert seen["cover_path"]("showcase", 3) == str(tmp_path / "covers" / "showcase_3.jpg")
+    assert seen["launch"]["allowed_paths"] == [str(tmp_path / "covers")]
