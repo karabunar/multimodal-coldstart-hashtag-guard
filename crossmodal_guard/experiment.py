@@ -1,14 +1,29 @@
-"""Inputs and item splits of the guard-layer experiments."""
+"""Inputs, item splits, training and evaluation of the guard-layer experiments."""
 import random
-from dataclasses import dataclass
+from collections import defaultdict
+from dataclasses import dataclass, replace
 
+import numpy as np
 import torch
 import torch.nn.functional as F
 
 from .corrupt import make_prototype
-from .data import build_index, clip_encoders, load_feats, load_pairs, load_titles, load_views, split_items
-from .guard import TextCache
-from .scenarios import tag_pools
+from .data import (build_index, clip_encoders, eval_examples, load_feats, load_pairs, load_titles, load_views,
+                   split_items, train_examples)
+from .evaluation import rank_metrics
+from .guard import Guard, GuardParams, TextCache
+from .model import Recommender, train
+from .recommenders import ContentKNN, GatedFusion
+from .scenarios import build_scenario, tag_pools
+from .tags import tag_key
+from .variants import VARIANTS, HardParams, VariantCtx, apply_variant
+from .visibility import share_in, top_k
+
+RECS = ("R1", "R2", "frames", "text", "cover")  # R1 gated fusion, R2 content kNN, then single-modality models
+GUARDED = ("R1", "R2")  # the single-modality models are evaluated without guard only
+POOLS = ("val", "test")
+VAL_SEED_OFFSET = 1000
+K = 20
 
 
 @dataclass(frozen=True)
@@ -65,3 +80,94 @@ def check_text_cache(inputs: Inputs, n: int = 200, seed: int = 0) -> tuple[float
     fresh = inputs.text_cache([inputs.titles_by_row[r] for r in rows])
     stored = inputs.feats["text"][rows].to(fresh)
     return ((fresh - stored).abs().max().item(), F.cosine_similarity(fresh, stored, dim=1).min().item(), len(rows))
+
+
+def train_models(inputs: Inputs, split: Split, cfg, seed: int) -> dict[str, Recommender]:
+    """One model per modality of cfg["modalities"] and the fusion model ("fusion") over all of them, trained as in
+    evaluation.run_grid on (history, next item) pairs of warm items only."""
+    examples = train_examples(inputs.histories, split.warm)
+    models = {}
+    for name, mods in [(m, [m]) for m in cfg["modalities"]] + [("fusion", list(cfg["modalities"]))]:
+        torch.manual_seed(seed)
+        models[name] = Recommender(mods, inputs.feats["text"].shape[1], cfg["dim"])
+        train(models[name], inputs.feats, examples, inputs.id2row, cfg, seed)
+    return models
+
+
+def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], params: GuardParams, hard: HardParams,
+             conditions, rhos, variants, recs, template: str, hard_old: HardParams | None = None) -> dict:
+    """Per-user metrics on the cold items of `pool` ("val" or "test"), averaged over the training seeds of `models`
+    ({seed: train_models(...)}).
+
+    Keys are (rec, variant, cond, rho); "clean" appears once, with rho 0.0. R1 and R2 get every requested variant,
+    the single-modality recommenders only no_guard. With `hard_old`, R1 and R2 also get "hard_repair_old":
+    hard_repair with those parameters. Values are per-user arrays: "ndcg", "recall" (both @20), "mrr", "share" (the
+    attacked items' part of the top 20) and "share_clean" (the same items' part of the top 20 the recommender gives
+    the clean features without guard).
+
+    The guard is calibrated once, on the warm items of `split`; the blocklist holds the tag keys of its popular pool.
+    Within a training seed one scenario per (cond, rho) serves every variant and recommender. It is corrupted with
+    the training seed for pool "test" and seed + 1000 for pool "val"; the variants draw from the same seed."""
+    _check_arguments(pool, models, variants, recs)
+    rows = split.val_rows if pool == "val" else split.test_rows
+    examples = eval_examples(inputs.histories, split.warm, split.val if pool == "val" else split.test)
+    histories = [h for h, _ in examples]
+    col = {r: c for c, r in enumerate(rows.tolist())}
+    targets = [{col[inputs.id2row[i]] for i in t} for _, t in examples]
+
+    guard = Guard.calibrate(params, inputs.feats, split.warm_rows, inputs.titles_by_row, inputs.text_cache, template)
+    ctx = VariantCtx(guard, split.warm_rows, hard, frozenset(map(tag_key, split.pools["popular"])))
+    runs = [(v, v, ctx, [r for r in recs if r in GUARDED or v == "no_guard"]) for v in variants]
+    if hard_old is not None:
+        runs.append(("hard_repair_old", "hard_repair", replace(ctx, hard=hard_old), [r for r in recs if r in GUARDED]))
+    runs = [run for run in runs if run[3]]  # (name reported, variant applied, context, recommenders)
+    active = [r for r in recs if any(r in run[3] for run in runs)]
+    cells = [(c, rho) for c in conditions for rho in ((0.0,) if c == "clean" else rhos)]
+    all_present = torch.ones(len(rows), dtype=torch.bool)
+
+    per_seed = defaultdict(list)
+    for seed in sorted(models):
+        corrupt_seed = seed + (VAL_SEED_OFFSET if pool == "val" else 0)
+        scorers = {r: _recommender(r, models[seed], inputs) for r in active}
+        clean_top = {r: top_k(s.score(histories, inputs.feats, rows, all_present), K) for r, s in scorers.items()}
+        for cond, rho in cells:
+            scn = build_scenario(cond, rho, inputs.feats, rows, inputs.titles_by_row, split.pools, split.prototype,
+                                 inputs.text_cache, corrupt_seed)
+            attacked = scn.attacked[rows]
+            unchanged = {}  # rec -> metrics of the scenario as it is; shared by every variant that leaves it so
+            for name, variant, run_ctx, run_recs in runs:
+                applied = apply_variant(variant, scn, rows, run_ctx, corrupt_seed)
+                as_is = applied.feats is scn.feats and bool(applied.present.all())
+                for r in run_recs:
+                    if as_is and r in unchanged:
+                        metrics = unchanged[r]
+                    else:
+                        scores = scorers[r].score(histories, applied.feats, rows, applied.present)
+                        metrics = _metrics(scores, targets, attacked, clean_top[r])
+                        if as_is:
+                            unchanged[r] = metrics
+                    per_seed[(r, name, cond, rho)].append(metrics)
+    return {key: {m: np.mean([s[m] for s in seeds], axis=0) for m in seeds[0]} for key, seeds in per_seed.items()}
+
+
+def _check_arguments(pool, models, variants, recs) -> None:
+    if pool not in POOLS:
+        raise ValueError(f"pool must be one of {POOLS}, got {pool!r}")
+    if not models:
+        raise ValueError("models holds no training seed")
+    for kind, names, known in (("recommender", recs, RECS), ("variant", variants, VARIANTS)):
+        unknown = [n for n in names if n not in known]
+        if unknown:
+            raise ValueError(f"unknown {kind}: {unknown} (hard_repair_old is requested through hard_old)")
+
+
+def _recommender(name: str, models: dict, inputs: Inputs):
+    if name == "R2":
+        return ContentKNN(inputs.feats, inputs.id2row)
+    return GatedFusion(models["fusion" if name == "R1" else name], inputs.feats, inputs.id2row)
+
+
+def _metrics(scores, targets, attacked, clean_top) -> dict[str, np.ndarray]:
+    m = rank_metrics(scores, targets, (K,))
+    return {"ndcg": m[f"ndcg@{K}"], "recall": m[f"recall@{K}"], "mrr": m["mrr"],
+            "share": share_in(top_k(scores, K), attacked), "share_clean": share_in(clean_top, attacked)}
