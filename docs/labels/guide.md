@@ -57,10 +57,21 @@ Sınır durumları:
 
 - Kampanya etiketi bir konu adlandırıyorsa (ör. "homemade summer food") konuya göre `uyumlu`/`uyumsuz` işaretlenir;
   yalnız slogan ise `genel`.
-- Geniş ama içerik adlandıran etiketler ("food", "game", "pets", "anime") `genel` değildir; uyuma göre işaretlenir.
+- Platform programları ve bölümleri de aynı kurala uyar: bir içerik türü adlandıranlar ("<platform> film plan",
+  "<platform> anime plan", "<platform> minigames" gibi) türe göre işaretlenir; tür adlandırmayanlar (yaratıcı/teşvik
+  programları, "original video", bir montaj uygulamasının adı) `genel`dir. Ödül ve marka kampanyaları (ör. bir ürün
+  çekilişi) videoda o ürün yoksa `genel`dir.
+- Geniş ama içerik adlandıran etiketler ("food", "game", "pets", "anime", "vlog", "star", "entertainment") `genel`
+  değildir; uyuma göre işaretlenir. Buna karşılık hemen her videoya uyan yaşam kaydı etiketleri ("my life record",
+  "daily life" gibi) `genel`dir.
+- Etiketin bir kısmı videoyla eşleşiyor, kalan kısmı doğrulanamıyorsa (ör. doğru oyunun adı + bir alt tür ya da
+  etkinlik adı) ve hiçbir kısmı çelişmiyorsa `uyumlu`.
+- Dizi, film, anime veya oyun adı: karelerdeki filigran/altyazı veya başlık gövdesi destekliyorsa ya da kareler o
+  yapımın türüyle (ör. tarihî kostümlü dizi, belirli bir oyunun arayüzü) tutarlıysa `uyumlu`.
 - Hem `genel` hem `uyumsuz` olabilecek bir etiket (içerikle ilgisi olmayan bir trend etiketi) için: etiket belirli bir
   içerik adlandırıyorsa (bir oyun, ünlü, olay) `uyumsuz`, yalnız etkileşim sözcüğüyse `genel`.
-- Kişi adı veya kanal adı (yükleyicinin kendi adı gibi) karelerle doğrulanamıyorsa ve gövde de anmıyorsa `emin değil`.
+- Kişi adı (oyuncu, yayıncı, şarkıcı) gövdede geçmiyor ve karelerden tanınamıyorsa `emin değil`; kanal, montaj ekibi
+  veya yükleyici adı da `emin değil`.
 
 `genel` etiketler AUROC'un dışında tutulur ve sayıları raporlanır; `emin değil` de AUROC'a girmez. AUROC ve kesinlik/
 duyarlılık `uyumsuz` (pozitif) ile `uyumlu` (negatif) üzerinden hesaplanır.

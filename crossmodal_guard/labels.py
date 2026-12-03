@@ -17,7 +17,8 @@ SPLIT = 1  # the labelled items are cold-test items of this split seed
 COLUMNS = ["item", "tag", "label"]
 USABLE_KAPPA = 0.6
 FRAMES = 5
-FONTS = (("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),  # Simplified Chinese face; some tags are Chinese
+# (path, face index), first found wins; face 2 of Noto Sans CJK is Simplified Chinese (some titles are Chinese)
+FONTS = (("/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", 2),
          ("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 0), ("DejaVuSans.ttf", 0))
 
 
@@ -74,7 +75,7 @@ def agreement(claude: pd.DataFrame, human: pd.DataFrame) -> dict:
     missing = h.index.difference(c.index)
     if len(missing):
         raise ValueError(f"{len(missing)} human marks are not in claude, e.g. {missing[0]}")
-    c = c[h.index]
+    c = c.loc[h.index]
     kappa = cohen_kappa(c.values, h.values)
     return {"kappa": kappa, "n": len(h), "observed": float(np.mean(c.values == h.values)),
             "usable": bool(kappa >= USABLE_KAPPA)}
