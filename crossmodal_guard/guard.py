@@ -106,6 +106,11 @@ class Guard:
         score = None if text is None else self.score_text(text[None], visual_emb).item()
         if score is not None and (not use_fallback or score >= self.title_tau):
             return Decision("clean" if dropped else "keep", score, tags, text, True)
+        return self.fall_back(score, tags, text_emb, visual_emb, use_fallback)
+
+    def fall_back(self, score: float | None, tags: tuple[TagScore, ...], text_emb: torch.Tensor,
+                  visual_emb: torch.Tensor, use_fallback: bool = True) -> Decision:
+        """The decision for an item whose title cannot be used: neighbour text under "repair", else no text."""
         if use_fallback and self.params.fallback == "repair":
             return Decision("repair", score, tags, self._neighbour_text(visual_emb).to(text_emb), True)
         return Decision("visual_only", score, tags, torch.zeros_like(text_emb), False)
