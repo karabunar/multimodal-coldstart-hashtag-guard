@@ -1,6 +1,9 @@
 """Gradio demo of the guard layer. `analyze` is the logic; `inspect` formats it and `build_ui` wires the widgets."""
+import csv
 import json
+import math
 import os
+import shutil
 import unicodedata
 from collections import Counter
 from dataclasses import asdict, dataclass
@@ -11,6 +14,7 @@ import torch
 import torch.nn.functional as F
 
 from . import data
+from .criteria import CLEAN_TOLERANCE, VISIBILITY_RHO
 from .guard import Decision, Guard, GuardParams, TextCache
 from .model import Recommender
 from .tags import join_title, parse_title, ranked_tags, tag_key
@@ -20,6 +24,10 @@ TOP_USERS = 50
 N_SHOWN = 8  # showcase videos in the before/after galleries
 N_NEIGHBOURS, N_SUGGESTIONS = 20, 5
 MAX_TITLE_CHARS = 1000
+TEXT_CACHE_SIZE = 4096  # embeddings of typed titles and hashtags kept in memory (most recently used)
+MAX_UPLOAD = "50mb"
+DELETE_CACHE = (3600, 3600)  # every hour, delete uploads older than an hour (and all of them at a clean shutdown)
+UPLOADS = Path(".gradio") / "uploads"  # Gradio's upload folder, in the Space directory
 TURKISH = frozenset("çğıöşüÇĞİÖŞÜ")
 READY, VIDEO, COVER = "Ready item", "Uploaded video", "Cover image"
 MEASURE = ("Success is measured as NDCG@20 on R1, the gated-fusion recommender used here, with a corrupted share "
@@ -52,6 +60,7 @@ class DemoState:
     items: dict[int, dict]  # ready items: key -> {"title": str, "frames": [F, d]}
     verdict: dict | None = None  # contents of the verdict.json shipped next to the state
     gallery_gap: dict | None = None  # contents of the gallery_gap.json shipped next to the state
+    visibility: list[dict] | None = None  # rows of the visibility.csv shipped next to the state
 
     def __post_init__(self):
         pool = self.guard.pool_visual
@@ -150,16 +159,24 @@ def reason(decision: Decision) -> str:
 
 def scope_note(state: DemoState) -> str:
     """What was measured, what was not met, and where the demo differs from the measured method."""
-    verdict = state.verdict if isinstance(state.verdict, dict) else {}
-    verdict = verdict.get("combined", verdict)
+    shipped = state.verdict if isinstance(state.verdict, dict) else {}
+    verdict = shipped.get("combined", shipped)
+    clean = _clean_change(shipped.get("details"))
     if isinstance(verdict, dict) and any(k in verdict for k in CRITERIA):
+        splits = shipped.get("splits") if isinstance(shipped.get("splits"), dict) else {}
+        notes = {"c1": (f"Measured change of R1's NDCG@20 on clean data, guard against no guard: "
+                        f"{_by_split(clean)}." if clean else ""),
+                 "c5": _c5_caveat(shipped.get("details"), state.visibility)}
         groups = {"Met": [], "Not met": [], "Undetermined": []}
         for key, text in CRITERIA.items():
             value = verdict.get(key)
             name = "Met" if value is True else "Not met" if value is False else "Undetermined"
-            groups[name].append(f"- {key.upper()}, {text}")
-        results = "Pre-registered criteria on the two confirmation splits:\n\n" + "\n\n".join(
-            f"**{name}:**\n\n" + ("\n".join(lines) or "- none") for name, lines in groups.items())
+            met_in = [str(s) for s, v in splits.items() if isinstance(v, dict) and v.get(key) is True]
+            partly = f"Met on split {' and '.join(met_in)} only." if met_in and value is not True else ""
+            groups[name].append(" ".join(filter(None, [f"- {key.upper()}, {text}.", notes.get(key), partly])))
+        results = ("Pre-registered criteria on the two confirmation splits (a criterion is met only if it is met on "
+                   "both):\n\n" + "\n\n".join(f"**{name}:**\n\n" + ("\n".join(lines) or "- none")
+                                             for name, lines in groups.items()))
     else:
         results = ("Results of the pre-registered criteria are pending: no confirmation verdict is shipped with "
                    "this demo, so no success is claimed.")
@@ -172,28 +189,125 @@ def scope_note(state: DemoState) -> str:
             "measured R1.\n"
             "- English only: the text encoder and the training titles are English.\n"
             "- The before/after galleries show a limited showcase of training videos, not a real feed.\n\n"
-            + _gap_note(state.gallery_gap))
+            + _gap_note(state.gallery_gap, clean))
 
 
-def _gap_note(gap) -> str:
-    """The measured cost of searching the gallery instead of all training videos."""
+def _clean_change(details) -> dict[str, float]:
+    """Split -> relative change of R1's clean NDCG@20 with the guard against no guard, read from the c1 details of
+    verdict.json (whose threshold is -CLEAN_TOLERANCE times no guard's mean); {} if they are missing or unusable."""
+    out = {}
+    try:
+        for split, criteria in details.items():
+            for e in criteria["c1"]:
+                if e["comparison"] == "R1 guard - R1 no_guard" and e["cond"] == "clean":
+                    out[str(split)] = -CLEAN_TOLERANCE * e["mean_diff"] / e["threshold"]
+    except (KeyError, TypeError, AttributeError, ZeroDivisionError):
+        return {}
+    return out
+
+
+def _by_split(change: dict[str, float]) -> str:
+    return " and ".join(f"{v:+.1%} (split {s})" for s, v in change.items())
+
+
+def _listed(names) -> str:
+    names = list(names)
+    return ", ".join(names[:-1]) + " and " + names[-1] if len(names) > 1 else "".join(names)
+
+
+def _c5_caveat(details, visibility) -> str:
+    """Which attacks c5 was judged on (from the verdict details) and, for the other attacks, how the guard changed
+    the attacked videos' share of top-20 lists against no guard (from visibility.csv); "" without details."""
+    try:
+        judged = {str(s): list(dict.fromkeys(e["cond"] for e in c["c5"] if e["counts"])) for s, c in details.items()}
+        attacks = list(dict.fromkeys(e["cond"] for c in details.values() for e in c["c5"]))
+    except (KeyError, TypeError, AttributeError):
+        return ""
+    if not judged:
+        return ""
+    sets = list(judged.values())
+    if all(s == sets[0] for s in sets):
+        which = (f"{_listed(sets[0]) or 'none'}{' alone' * (len(sets[0]) == 1)} in "
+                 f"{'both splits' if len(sets) == 2 else 'every split'}")
+    else:
+        which = "; ".join(f"{_listed(j) or 'none'} in split {s}" for s, j in judged.items())
+    note = (f"Caveat: C5 is judged only on attacks that raise the attacked videos' share under no guard, which was "
+            f"{which}.")
+    others = [a for a in attacks if not any(a in j for j in sets)]
+    if not others:
+        return note
+    change = _share_change(visibility, list(judged), others)
+    if change is None:
+        return f"{note} The guard's effect on that share in {_listed(others)} is not shipped with this demo."
+    diffs = [d for d, _, _ in change.values()]
+    verb = "raised" if all(d > 0 for d in diffs) else "lowered" if all(d < 0 for d in diffs) else "changed"
+    sure = ((verb == "raised" and all(lo is not None and lo > 0 for _, lo, _ in change.values()))
+            or (verb == "lowered" and all(hi is not None and hi < 0 for _, _, hi in change.values())))
+    points = ", ".join(f"{a} " + " / ".join(f"{100 * change[(s, a)][0]:+.1f}" for s in judged) for a in others)
+    return (f"{note} In the other attacks the guard {verb} that share compared with no guard (rho = "
+            f"{VISIBILITY_RHO}, percentage points, split {' / split '.join(judged)}): {points}"
+            + (f"; every 95% interval {'above' if verb == 'raised' else 'below'} 0" if sure else "") + ".")
+
+
+def _share_change(rows, splits: list[str], attacks: list[str]) -> dict | None:
+    """(split, attack) -> (guard minus no guard share, interval low, interval high) of R1 at VISIBILITY_RHO, from the
+    rows of visibility.csv; None if any cell is missing or unreadable."""
+    found = {}
+    try:
+        for r in rows:
+            if (r["rec"], r["variant"]) == ("R1", "guard") and float(r["rho"]) == VISIBILITY_RHO:
+                found[(str(r["split"]), r["cond"])] = tuple(_number(r.get(k)) for k in
+                                                            ("vs_no_guard", "vs_no_guard_lo", "vs_no_guard_hi"))
+    except (KeyError, TypeError, ValueError, AttributeError):
+        return None
+    cells = [(s, a) for s in splits for a in attacks]
+    if any(found.get(c, (None,))[0] is None for c in cells):
+        return None
+    return {c: found[c] for c in cells}
+
+
+def _number(value) -> float | None:
+    try:
+        value = float(value)
+    except (TypeError, ValueError):
+        return None
+    return value if math.isfinite(value) else None
+
+
+def _gap_note(gap, clean: dict[str, float]) -> str:
+    """The measured cost of searching the gallery instead of all training videos, on the tuning pool, set against
+    the clean change on the confirmation splits."""
     try:
         rows = [f"| {name} | {c['no_guard']:.4f} | {c['full']:.4f} | {c['gallery']:.4f} | "
                 f"{c['gallery'] - c['full']:+.4f} ({(c['gallery'] - c['full']) / c['full']:+.1%}) |"
                 for name, c in gap["conditions"].items()]
         worse = ", ".join(name for name, c in gap["conditions"].items() if c["gallery"] < c["no_guard"])
-        head = (f"**Gallery gap, measured once:** NDCG@20 of the guard on R1, cold validation items of split 0, mean "
-                f"of 3 training seeds, rho = 0.5 (clean: nothing corrupted), with repair searching all "
+        head = (f"**Gallery gap, measured once on the tuning pool:** NDCG@20 of the guard on R1, cold validation "
+                f"items of split 0 (the items the guard was tuned on, not the confirmation test items), mean of 3 "
+                f"training seeds, rho = 0.5 (clean: nothing corrupted), with repair searching all "
                 f"{int(gap['warm_size'])} training videos or a gallery of {int(gap['gallery_size'])}. It covers only "
                 f"the smaller gallery, not the pooled frames standing in for the cover.")
     except (KeyError, TypeError, ValueError, AttributeError, ZeroDivisionError):
         rows = []
     if not rows:
         return "The gallery gap is not measured for this build."
+    try:
+        tuned = gap["conditions"]["clean"]["full"] / gap["conditions"]["clean"]["no_guard"] - 1
+    except (KeyError, TypeError, ZeroDivisionError):
+        tuned = None
+    if clean and tuned is not None:
+        lost = tuned >= -CLEAN_TOLERANCE and any(v < -CLEAN_TOLERANCE for v in clean.values())
+        transfer = ((f"These tuning-pool numbers did not carry over to the confirmation test pools: on clean data "
+                     f"the guard searching all training videos was {tuned:+.1%} against no guard here, but "
+                     f"{_by_split(clean)} there (C1).") if lost else
+                    (f"On clean data the guard searching all training videos was {tuned:+.1%} against no guard "
+                     f"here, and {_by_split(clean)} on the confirmation test pools (C1)."))
+    else:
+        transfer = "These are tuning-pool numbers, not results of the confirmation splits."
     return "\n".join([head, "", "| condition | no guard | guard, all training videos | guard, demo gallery | "
                       "gallery minus all |", "|---|---|---|---|---|", *rows, "",
                       f"With the demo gallery the guard scores below no guard on (point estimates): "
-                      f"{worse or 'none'}."])
+                      f"{worse or 'none'}.", "", transfer])
 
 
 def inspect(state: DemoState, encode_images, cover_path, source: str, key, video, image, title: str) -> tuple:
@@ -252,7 +366,7 @@ def build_ui(state: DemoState, encode_images, cover_path=None):
     first = choices[0][1] if choices else None
     first_title, first_cover = preview(first)
 
-    with gr.Blocks(title="Hashtag guard for video recommenders") as ui:
+    with gr.Blocks(title="Hashtag guard for video recommenders", delete_cache=DELETE_CACHE) as ui:
         gr.Markdown("# Hashtag guard for video recommenders\n"
                     "A new video has no watch history, so a recommender leans on its title and visuals. The guard "
                     "checks every hashtag against the video, removes those that do not match, and replaces or drops "
@@ -315,18 +429,19 @@ def save_state(state: DemoState, path) -> None:
 
 
 def load_state(path, encode_text) -> DemoState:
-    """Read a saved state, with a fresh text cache over `encode_text` and the verdict.json and gallery_gap.json
-    beside `path`, if any."""
+    """Read a saved state, with a fresh text cache over `encode_text` (bounded: it holds user input) and the
+    verdict.json, gallery_gap.json and visibility.csv beside `path`, if any."""
     d = torch.load(path, map_location="cpu", weights_only=True)
     g, m = d["guard"], d["model"]
     guard = Guard(GuardParams(**g["params"]), g["mu"], g["tag_tau"], g["title_tau"], torch.empty(0),
-                  d["gallery_visual"], g["pool_text"], TextCache(encode_text), g["template"])
+                  d["gallery_visual"], g["pool_text"], TextCache(encode_text, TEXT_CACHE_SIZE), g["template"])
     model = Recommender(m["modalities"], d["gallery_visual"].shape[1], m["dim"])
     model.load_state_dict(m["weights"])
     return DemoState(guard, model.eval(), d["users"], d["user_histories"], d["showcase_size"], d["gallery_visual"],
                      d["gallery_tags"], {k: {n: v[n] for n in ITEM_KEYS} for k, v in d["items"].items()},
                      _read_json(Path(path).with_name("verdict.json")),
-                     _read_json(Path(path).with_name("gallery_gap.json")))
+                     _read_json(Path(path).with_name("gallery_gap.json")),
+                     _read_csv(Path(path).with_name("visibility.csv")))
 
 
 def _read_json(path: Path) -> dict | None:
@@ -336,12 +451,26 @@ def _read_json(path: Path) -> dict | None:
         return None
 
 
+def _read_csv(path: Path) -> list[dict] | None:
+    try:
+        with path.open(newline="", encoding="utf-8") as f:
+            return list(csv.DictReader(f))
+    except (OSError, ValueError, csv.Error):
+        return None
+
+
 def main(space_dir="."):
-    """Entry point of the Space's app.py: state.pt, optional verdict.json and gallery_gap.json, and
-    covers/{item,showcase}_<key>.jpg in `space_dir`; CLIP is loaded on CPU at the first request that needs it."""
+    """Entry point of the Space's app.py: state.pt, optional verdict.json, gallery_gap.json and visibility.csv, and
+    covers/{item,showcase}_<key>.jpg in `space_dir`; CLIP is loaded on CPU at the first request that needs it.
+    Uploads are limited to MAX_UPLOAD each and kept in UPLOADS under `space_dir`, which is emptied at every launch
+    (a killed server never gets to delete its uploads) and, while the server runs, as DELETE_CACHE says."""
+    uploads = Path(space_dir) / UPLOADS
+    shutil.rmtree(uploads, ignore_errors=True)  # refuses a symlink: nothing outside the folder is deleted
+    uploads.mkdir(parents=True, exist_ok=True)
+    os.environ["GRADIO_TEMP_DIR"] = str(uploads.resolve())  # read by Gradio when the UI is built and launched
     clip = lru_cache(maxsize=1)(lambda: data.clip_encoders("cpu"))
     state = load_state(os.path.join(space_dir, "state.pt"), lambda texts: clip()[0](texts))
     covers = os.path.join(space_dir, "covers")
     ui = build_ui(state, lambda images: clip()[1](images),
                   lambda kind, key: os.path.join(covers, f"{kind}_{key}.jpg"))
-    ui.launch(allowed_paths=[covers])
+    ui.launch(allowed_paths=[covers], max_file_size=MAX_UPLOAD)

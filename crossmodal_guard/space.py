@@ -54,11 +54,14 @@ redistribution of the dataset, and the dataset is not offered for download here.
 - covers of the 300 most watched training videos, shown in the before/after galleries;
 - 200 held-out (cold-test) videos as ready items: title, cover and CLIP frame embeddings;
 - 500 anonymous user embeddings, each with the showcase videos in that history, and the trained recommender.
+- aggregate result tables: the confirmation verdict (`verdict.json`), the attacked videos' share of top-20 lists
+  (`visibility.csv`) and the gallery gap (`gallery_gap.json`).
 
 No training titles and no training videos are included. No video file is included.
 """
 FILES = ("app.py", "README.md", "requirements.txt", "packages.txt", "state.pt")
-RESULTS = {"gallery_gap.json": "gallery_gap.json", "verdict.json": "confirm/verdict.json"}  # in space: in results
+RESULTS = {"gallery_gap.json": "gallery_gap.json", "verdict.json": "confirm/verdict.json",
+           "visibility.csv": "confirm/visibility.csv"}  # in space: in results
 LOCAL = ("__pycache__", ".gradio")  # left behind by running the app in place
 MANAGED = (*FILES, *RESULTS, "covers", "crossmodal_guard", *LOCAL)  # all that a rebuild may delete
 STATE_KEYS = {"guard", "model", "users", "user_histories", "showcase_size", "gallery_visual", "gallery_tags", "items"}
@@ -128,8 +131,8 @@ def cover_keys(state: DemoState, showcase: list[int]) -> dict[str, int]:
 
 def write_bundle(state: DemoState, out, covers: dict[str, bytes], package, results) -> None:
     """Write the Space into `out`: app files, state.pt, covers (name -> JPEG bytes), the sources of `package` and,
-    from `results`, gallery_gap.json and (if there is one) confirm/verdict.json. Only the entries named in MANAGED are
-    replaced; nothing else in or outside `out` is deleted."""
+    from `results`, gallery_gap.json and (where they exist) confirm/verdict.json and confirm/visibility.csv. Only the
+    entries named in MANAGED are replaced; nothing else in or outside `out` is deleted."""
     out, results = Path(out), Path(results)
     if out.is_symlink():
         raise ValueError(f"{out} is a symlink: refusing to write the Space through it")
@@ -188,7 +191,7 @@ def check_bundle(out, warm_titles: list[str], max_covers: int) -> dict:
     leaked = [s for s in _strings(rest) if s.strip() in warm]
     long = [t for t in warm if len(t) >= 30]  # shorter ones can occur in code by chance
     for p in files:
-        if p.suffix in (".py", ".md", ".txt", ".json"):
+        if p.suffix in (".py", ".md", ".txt", ".json", ".csv"):
             text = p.read_text()
             leaked += [t for t in long if t in text]
     if leaked:
@@ -196,6 +199,7 @@ def check_bundle(out, warm_titles: list[str], max_covers: int) -> dict:
     return {"files": len(files), "bytes": sum(p.stat().st_size for p in files), "covers": len(covers),
             "items": len(d["items"]), "gallery": len(d["gallery_tags"]), "showcase": d["showcase_size"],
             "users": len(d["users"]), "verdict": (out / "verdict.json").is_file(),
+            "visibility": (out / "visibility.csv").is_file(),
             "gallery_with_hashtags": sum(map(bool, d["gallery_tags"])),
             "gallery_hashtags": sum(map(len, d["gallery_tags"])),
             "ready_titles_also_warm": sum(t in warm for t in ready),

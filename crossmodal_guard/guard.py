@@ -13,10 +13,16 @@ FALLBACKS = ("repair", "visual_only")
 
 
 class TextCache:
-    """Unit-norm text embeddings, encoding each distinct string once."""
+    """Unit-norm text embeddings, encoding each distinct string once. With `max_size` (for free user input) only
+    the most recently used strings are kept; a dropped string is encoded again when it comes back."""
 
-    def __init__(self, encode_fn):
-        self.encode_fn, self._cache = encode_fn, {}
+    def __init__(self, encode_fn, max_size: int | None = None):
+        if max_size is not None and max_size < 1:
+            raise ValueError(f"max_size must be positive or None, got {max_size}")
+        self.encode_fn, self.max_size, self._cache = encode_fn, max_size, {}
+
+    def __len__(self) -> int:
+        return len(self._cache)
 
     def __call__(self, texts: list[str]) -> torch.Tensor:
         if any(not t.strip() for t in texts):
@@ -24,8 +30,17 @@ class TextCache:
         new = [t for t in dict.fromkeys(texts) if t not in self._cache]
         for start in range(0, len(new), ENCODE_BATCH):
             batch = new[start:start + ENCODE_BATCH]
-            self._cache.update(zip(batch, F.normalize(self.encode_fn(batch), dim=1)))
-        return torch.stack([self._cache[t] for t in texts])
+            embs = F.normalize(self.encode_fn(batch), dim=1)
+            if self.max_size is not None:  # rows with their own memory, so that dropping one frees it
+                embs = [e.clone() for e in embs]
+            self._cache.update(zip(batch, embs))
+        out = torch.stack([self._cache[t] for t in texts])
+        if self.max_size is not None:
+            for t in dict.fromkeys(texts):  # most recently used last
+                self._cache[t] = self._cache.pop(t)
+            for t in list(self._cache)[:max(0, len(self._cache) - self.max_size)]:
+                del self._cache[t]
+        return out
 
 
 @dataclass(frozen=True)

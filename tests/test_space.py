@@ -149,6 +149,17 @@ def test_write_bundle_copies_the_verdict_only_when_it_exists(bundle):
     assert not (out / "verdict.json").exists()  # no stale verdict
 
 
+def test_write_bundle_copies_the_visibility_table_only_when_it_exists(bundle):
+    state, covers, package, results, out = bundle
+    (results / "confirm" / "visibility.csv").write_text("split,cond\n1,clickbait\n")
+    write_bundle(state, out, covers, package, results)
+    assert load_state(out / "state.pt", encode).visibility == [{"split": "1", "cond": "clickbait"}]
+    assert check_bundle(out, warm_titles(), 15)["visibility"] is True
+    (results / "confirm" / "visibility.csv").unlink()
+    write_bundle(state, out, covers, package, results)
+    assert not (out / "visibility.csv").exists() and check_bundle(out, warm_titles(), 15)["visibility"] is False
+
+
 def test_write_bundle_replaces_an_old_bundle_and_deletes_nothing_else(bundle):
     state, covers, package, results, out = bundle
     (out / "covers").mkdir(parents=True)
@@ -202,6 +213,7 @@ def test_check_bundle_summarises_a_clean_bundle(bundle):
     (lambda out: torch.save({**torch.load(out / "state.pt"), "extra": warm_titles()[0]}, out / "state.pt"), "keys"),
     (lambda out: spoil_state(out, "guard", "template", warm_titles()[0]), "warm title"),
     (lambda out: (out / "README.md").write_text("see " + "x " * 20), "warm title"),
+    (lambda out: (out / "visibility.csv").write_text("cond\n" + "x " * 20), "warm title"),
     (lambda out: (out / "covers" / "showcase_99.jpg").write_bytes(b"x"), "cover"),
     (lambda out: (out / "clip.mp4").write_bytes(b"x"), "unexpected"),
     (lambda out: spoil_state(out, "gallery_tags", 0, ("Cat", "bigdog")), "spell out"),  # "# cat # Big Dog"

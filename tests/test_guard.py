@@ -129,3 +129,36 @@ def test_text_cache_encodes_misses_in_chunks_of_256():
     out = cache(texts)
     assert calls == [256, 256, 88]
     assert torch.allclose(out, F.normalize(encode(texts), dim=1))
+
+
+def test_text_cache_is_unbounded_by_default():
+    cache = TextCache(encode)
+    cache([f"cat w{i}" for i in range(300)])
+    assert cache.max_size is None and len(cache) == 300
+
+
+def test_bounded_text_cache_drops_the_least_recently_used_strings():
+    calls = []
+    cache = TextCache(lambda xs: calls.append(list(xs)) or encode(xs), max_size=2)
+    cache(["cat", "dog"])
+    cache(["cat"])  # "dog" is now the least recently used
+    cache(["car"])
+    assert len(cache) == 2
+    cache(["cat", "car"])
+    assert calls == [["cat", "dog"], ["car"]]  # both still cached
+    cache(["dog"])
+    assert calls[-1] == ["dog"] and len(cache) == 2
+
+
+def test_bounded_text_cache_returns_the_same_embeddings_and_every_string_of_a_large_call():
+    texts = [f"{('cat', 'dog', 'car')[i % 3]} w{i}" for i in range(10)] + ["cat w0"]
+    bounded, unbounded = TextCache(encode, max_size=3), TextCache(encode)
+    assert torch.equal(bounded(texts), unbounded(texts)) and len(bounded) == 3
+    kept = list(bounded._cache.values())  # each kept row owns its memory, not the whole batch it came from
+    assert all(e.untyped_storage().nbytes() == e.numel() * e.element_size() for e in kept)
+    assert torch.equal(bounded(texts[:4]), unbounded(texts[:4]))
+
+
+def test_text_cache_size_must_be_positive():
+    with pytest.raises(ValueError, match="max_size"):
+        TextCache(encode, max_size=0)

@@ -1,4 +1,5 @@
 import json
+import os
 import shutil
 from dataclasses import replace
 
@@ -18,7 +19,7 @@ GALLERY_TAGS = [("cat", "kitten")] * 12 + [("cat", "pet", "Cute Cat")] * 8 + [("
 FRAMES_CAT = torch.stack([basis("cat")] * 3)
 
 
-def make_state(fallback="repair", verdict=None, n_users=60, gallery_gap=None) -> DemoState:
+def make_state(fallback="repair", verdict=None, n_users=60, gallery_gap=None, visibility=None) -> DemoState:
     torch.manual_seed(0)
     gallery = torch.stack([basis("cat")] * 20 + [basis("car")] * 20)
     guard = Guard(GuardParams(tag_pct=10.0, title_pct=10.0, fallback=fallback, k=3), mu=torch.zeros(DIM),
@@ -30,7 +31,7 @@ def make_state(fallback="repair", verdict=None, n_users=60, gallery_gap=None) ->
                      gallery_visual=gallery, gallery_tags=GALLERY_TAGS,
                      items={7: {"title": "cat # cat", "frames": FRAMES_CAT.clone()},
                             9: {"title": "", "frames": torch.stack([basis("car")])}},
-                     verdict=verdict, gallery_gap=gallery_gap)
+                     verdict=verdict, gallery_gap=gallery_gap, visibility=visibility)
 
 
 STATE = make_state()
@@ -272,6 +273,126 @@ def test_gallery_gap_shipped_next_to_the_state_is_loaded(tmp_path):
     assert load_state(tmp_path / "s.pt", encode).gallery_gap == GAP
 
 
+def entry(comparison, cond, diff, passes, counts=True, rho=0.5, threshold=0.0, lo=None):
+    return {"comparison": comparison, "cond": cond, "rho": rho, "metric": "ndcg", "mean_diff": diff,
+            "lo": diff - 0.001 if lo is None else lo, "hi": diff + 0.001, "threshold": threshold, "passes": passes,
+            "counts": counts}
+
+
+def split_details(clean_diff, base, judged=("clickbait",)):
+    raised = [entry("R1 no_guard share - R1 no_guard share_clean", c, 0.1 if c in judged else -0.04, c in judged,
+                    counts=False, rho=0.1) for c in ("spam_popular", "spam_rare", "clickbait", "random_swap")]
+    return {"c1": [entry("R1 guard - R1 no_guard", "clean", clean_diff, False, rho=0.0, threshold=-0.02 * base)],
+            "c5": raised + [entry("R1 no_guard share - R1 guard share", c, 0.1, True, rho=0.1) for c in judged]}
+
+
+COMBINED = {"c1": False, "c2": False, "c3": False, "c4": True, "c5": True, "c6": False, "c7": False}
+VERDICT = {"combined": COMBINED,
+           "splits": {"1": {**COMBINED, "c2": True, "c7": True}, "2": COMBINED},
+           "details": {"1": split_details(-0.00735, 0.07), "2": split_details(-0.01001, 0.07)}}
+
+
+def vis_row(split, cond, vs, lo, variant="guard", rho="0.1", rec="R1"):
+    return {"split": split, "rec": rec, "variant": variant, "cond": cond, "rho": rho, "vs_no_guard": vs,
+            "vs_no_guard_lo": lo}
+
+
+VISIBILITY = [vis_row(s, c, vs, vs - 0.001) for s, values in (("1", (0.0187, 0.0083, -0.1485, 0.0538)),
+                                                                ("2", (0.0310, 0.0297, -0.0766, 0.0723)))
+              for c, vs in zip(("spam_popular", "spam_rare", "clickbait", "random_swap"), values)] + [
+    vis_row("1", "spam_popular", "0.9", "0.9", variant="no_guard"), vis_row("1", "spam_rare", "0.9", "0.9", rho="0.5"),
+    vis_row("1", "spam_rare", "0.9", "0.9", rec="R2")]
+
+
+def line(note, key):
+    return next(l for l in note.splitlines() if l.startswith(f"- {key},"))
+
+
+def test_scope_note_gives_the_clean_loss_of_each_confirmation_split():
+    note = demo.scope_note(make_state(verdict=VERDICT))
+    assert "-10.5% (split 1)" in line(note, "C1") and "-14.3% (split 2)" in line(note, "C1")
+    assert "NDCG@20" in line(note, "C1")
+
+
+def test_scope_note_says_which_unmet_criteria_were_met_on_one_split():
+    note = demo.scope_note(make_state(verdict=VERDICT))
+    assert "Met on split 1 only." in line(note, "C2") and "Met on split 1 only." in line(note, "C7")
+    assert "split" not in line(note, "C3") and "split" not in line(note, "C4")
+
+
+def test_scope_note_qualifies_c5_by_the_attacks_it_was_judged_on():
+    c5 = line(demo.scope_note(make_state(verdict=VERDICT, visibility=VISIBILITY)), "C5")
+    assert "clickbait alone in both splits" in c5
+    assert "the guard raised that share compared with no guard" in c5
+    assert "spam_popular +1.9 / +3.1, spam_rare +0.8 / +3.0, random_swap +5.4 / +7.2" in c5
+    assert "every 95% interval above 0" in c5 and "rho = 0.1, percentage points, split 1 / split 2)" in c5
+
+
+@pytest.mark.parametrize("rows", [None, [], VISIBILITY[:2], [{"rec": "R1", "variant": "guard", "rho": "x"}],
+                                  [{**r, "vs_no_guard": "nan"} for r in VISIBILITY]])
+def test_scope_note_c5_caveat_without_shipped_visibility_numbers(rows):
+    c5 = line(demo.scope_note(make_state(verdict=VERDICT, visibility=rows)), "C5")
+    assert "clickbait alone" in c5 and "spam_popular, spam_rare and random_swap" in c5 and "not shipped" in c5
+
+
+def test_scope_note_c5_caveat_when_every_attack_was_judged():
+    every = ("spam_popular", "spam_rare", "clickbait", "random_swap")
+    details = {s: split_details(-0.001, 0.07, every) for s in ("1", "2")}
+    c5 = line(demo.scope_note(make_state(verdict={**VERDICT, "details": details}, visibility=VISIBILITY)), "C5")
+    assert c5.endswith("which was spam_popular, spam_rare, clickbait and random_swap in both splits.")
+
+
+def test_scope_note_c5_caveat_when_the_guard_lowers_the_share_or_the_splits_differ():
+    details = {"1": split_details(-0.001, 0.07, ()), "2": split_details(-0.001, 0.07, ("clickbait", "spam_rare"))}
+    lowered = [vis_row(s, c, -0.01, -0.02) for s in ("1", "2") for c in ("spam_popular", "random_swap")]
+    c5 = line(demo.scope_note(make_state(verdict={**VERDICT, "details": details}, visibility=lowered)), "C5")
+    assert "none in split 1; clickbait and spam_rare in split 2" in c5
+    assert "the guard lowered that share" in c5 and "spam_popular -1.0 / -1.0, random_swap -1.0 / -1.0" in c5
+    mixed = [vis_row("1", "spam_popular", 0.01, 0.0)] + lowered[1:]
+    c5 = line(demo.scope_note(make_state(verdict={**VERDICT, "details": details}, visibility=mixed)), "C5")
+    assert "the guard changed that share" in c5 and "spam_popular +1.0 / -1.0" in c5 and "interval" not in c5
+
+
+@pytest.mark.parametrize("details", [None, {}, {"1": {"c1": "x"}}, {"1": {"c1": [{"comparison": "R1 guard - R1 "
+                                                                                     "no_guard", "cond": "clean"}]}},
+                                     {"1": {"c1": [entry("R1 guard - R1 no_guard", "clean", -0.1, False)]}}])
+def test_scope_note_without_usable_details_claims_no_numbers(details):
+    note = demo.scope_note(make_state(verdict={**VERDICT, "details": details}, gallery_gap=GAP))
+    assert "(split 1)" not in note and "alone" not in note and "**Met:**" in note
+    assert "not results of the confirmation" in note
+
+
+def test_gallery_gap_is_labelled_as_tuning_pool_numbers_that_did_not_carry_over():
+    note = demo.scope_note(make_state(verdict=VERDICT, gallery_gap=GAP))
+    assert "tuning pool" in note and "split 0" in note
+    assert ("did not carry over to the confirmation test pools: on clean data the guard searching all training "
+            "videos was +1.0% against no guard here, but -10.5% (split 1) and -14.3% (split 2) there") in note
+    small = {"1": split_details(-0.0007, 0.07), "2": split_details(0.0007, 0.07)}
+    note = demo.scope_note(make_state(verdict={**VERDICT, "details": small}, gallery_gap=GAP))
+    assert "carry over" not in note and "+1.0% against no guard here, and -1.0% (split 1) and +1.0% (split 2)" in note
+    no_clean = {**GAP, "conditions": {"spam_rare": GAP["conditions"]["spam_rare"]}}
+    assert "not results of the confirmation" in demo.scope_note(make_state(verdict=VERDICT, gallery_gap=no_clean))
+
+
+def test_visibility_shipped_next_to_the_state_is_loaded(tmp_path):
+    save_state(STATE, tmp_path / "s.pt")
+    assert load_state(tmp_path / "s.pt", encode).visibility is None
+    (tmp_path / "visibility.csv").write_text("split,cond,vs_no_guard\n1,clickbait,-0.1\n")
+    assert load_state(tmp_path / "s.pt", encode).visibility == [{"split": "1", "cond": "clickbait",
+                                                                  "vs_no_guard": "-0.1"}]
+    (tmp_path / "visibility.csv").write_bytes(b"\xff\xfe\x00")
+    assert load_state(tmp_path / "s.pt", encode).visibility is None
+
+
+def test_loaded_state_bounds_the_text_cache_of_user_input(tmp_path, monkeypatch):
+    monkeypatch.setattr(demo, "TEXT_CACHE_SIZE", 5)
+    save_state(STATE, tmp_path / "s.pt")
+    st = load_state(tmp_path / "s.pt", encode)
+    for i in range(20):
+        analyze(FRAMES_CAT, f"cat w{i} # dog{i} # cat", st)
+    assert st.guard.text_cache.max_size == 5 and len(st.guard.text_cache) <= 5
+
+
 def handlers(ui, block: str, event: str) -> list:
     return [f for f in ui.fns.values()
             if any(name == event and ui.blocks[i].get_block_name() == block for i, name in f.targets)]
@@ -378,10 +499,22 @@ def test_main_loads_the_space_directory_and_encodes_lazily(tmp_path, monkeypatch
     monkeypatch.setattr(data, "clip_encoders", fake_clip)
     monkeypatch.setattr(demo, "build_ui", fake_build)
     monkeypatch.setattr(gr.Blocks, "launch", lambda self, **kw: seen.update(launch=kw))
+    monkeypatch.delenv("GRADIO_TEMP_DIR", raising=False)  # restored after the test
+    uploads = tmp_path / ".gradio" / "uploads"
+    (uploads / "abc").mkdir(parents=True)
+    (uploads / "abc" / "left_by_an_earlier_run.mp4").write_bytes(b"x")
     demo.main(str(tmp_path))
+    assert os.environ["GRADIO_TEMP_DIR"] == str(uploads.resolve()) and list(uploads.iterdir()) == []
     assert loaded == []
     assert seen["encode_images"]([1, 2]).shape == (2, DIM)
     assert analyze(FRAMES_CAT, "cat # car", seen["state"]).decision.action == "clean"
     assert loaded == ["cpu"]
     assert seen["cover_path"]("showcase", 3) == str(tmp_path / "covers" / "showcase_3.jpg")
     assert seen["launch"]["allowed_paths"] == [str(tmp_path / "covers")]
+    assert seen["launch"]["max_file_size"] == demo.MAX_UPLOAD == "50mb"
+    assert seen["state"].guard.text_cache.max_size == demo.TEXT_CACHE_SIZE
+
+
+def test_ui_deletes_uploaded_files_on_a_schedule_and_at_restart(tmp_path):
+    frequency, age = build_ui(STATE, fake_images, covers(tmp_path)).delete_cache
+    assert frequency <= 3600 and age <= 3600
