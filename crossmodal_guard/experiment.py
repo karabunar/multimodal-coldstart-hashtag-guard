@@ -95,7 +95,8 @@ def train_models(inputs: Inputs, split: Split, cfg, seed: int) -> dict[str, Reco
 
 
 def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], params: GuardParams, hard: HardParams,
-             conditions, rhos, variants, recs, template: str, hard_old: HardParams | None = None) -> dict:
+             conditions, rhos, variants, recs, template: str, hard_old: HardParams | None = None,
+             pool_rows=None) -> dict:
     """Per-user metrics on the cold items of `pool` ("val" or "test"), averaged over the training seeds of `models`
     ({seed: train_models(...)}).
 
@@ -106,6 +107,7 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
     the clean features without guard).
 
     The guard is calibrated once, on the warm items of `split`; the blocklist holds the tag keys of its popular pool.
+    With `pool_rows` (warm rows), the guard's repair searches only those; its calibration still uses all warm items.
     Within a training seed one scenario per (cond, rho) serves every variant and recommender. It is corrupted with
     the training seed for pool "test" and seed + 1000 for pool "val"; the variants draw from the same seed."""
     _check_arguments(pool, models, variants, recs)
@@ -116,6 +118,10 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
     targets = [{col[inputs.id2row[i]] for i in t} for _, t in examples]
 
     guard = Guard.calibrate(params, inputs.feats, split.warm_rows, inputs.titles_by_row, inputs.text_cache, template)
+    if pool_rows is not None:
+        if not set(torch.as_tensor(pool_rows).tolist()) <= set(split.warm_rows.tolist()):
+            raise ValueError("pool_rows must be warm rows of the split")
+        guard = guard.with_pool(inputs.feats, pool_rows)
     ctx = VariantCtx(guard, split.warm_rows, hard, frozenset(map(tag_key, split.pools["popular"])))
     runs = [(v, v, ctx, [r for r in recs if r in GUARDED or v == "no_guard"]) for v in variants]
     if hard_old is not None:

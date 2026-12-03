@@ -22,6 +22,9 @@ N_NEIGHBOURS, N_SUGGESTIONS = 20, 5
 MAX_TITLE_CHARS = 1000
 TURKISH = frozenset("çğıöşüÇĞİÖŞÜ")
 READY, VIDEO, COVER = "Ready item", "Uploaded video", "Cover image"
+MEASURE = ("Success is measured as NDCG@20 on R1, the gated-fusion recommender used here, with a corrupted share "
+           "rho = 0.5 of the new videos. C5 instead reads the attacked videos' share of top-20 lists at rho = 0.1, and "
+           "C6 uses R2, a content-kNN recommender.")
 ITEM_KEYS = ("title", "frames")  # the only fields of a ready item that are saved
 
 CRITERIA = {  # judged by criteria.judge
@@ -37,26 +40,26 @@ CRITERIA = {  # judged by criteria.judge
 
 @dataclass(frozen=True)
 class DemoState:
-    """Everything the demo needs. Warm videos appear only as embeddings and hashtags (gallery) or as rows of
-    `showcase_feats` (shown by cover)."""
+    """Everything the demo needs. Warm videos appear only as embeddings and hashtags (gallery) or as showcase
+    rows, of which only the number is held here (they are shown by cover)."""
     guard: Guard  # its neighbour pool is the gallery
     model: Recommender
     users: torch.Tensor  # [U, dim] user embeddings
     user_histories: list[list[int]]  # one list per user, showcase rows only
-    showcase_feats: dict  # modality -> [S, d]
+    showcase_size: int  # showcase rows are 0..showcase_size-1
     gallery_visual: torch.Tensor  # [G, d]
     gallery_tags: list[tuple[str, ...]]  # one tuple per gallery row
     items: dict[int, dict]  # ready items: key -> {"title": str, "frames": [F, d]}
     verdict: dict | None = None  # contents of the verdict.json shipped next to the state
+    gallery_gap: dict | None = None  # contents of the gallery_gap.json shipped next to the state
 
     def __post_init__(self):
         pool = self.guard.pool_visual
         if (pool.shape != self.gallery_visual.shape or not torch.equal(pool, self.gallery_visual)
                 or not len(pool) == len(self.guard.pool_text) == len(self.gallery_tags)):
             raise ValueError("the guard's neighbour pool must be the gallery, one tag tuple per gallery row")
-        size = len(next(iter(self.showcase_feats.values())))
         rows = (r for h in self.user_histories for r in h)
-        if len(self.user_histories) != len(self.users) or any(not 0 <= r < size for r in rows):
+        if len(self.user_histories) != len(self.users) or any(not 0 <= r < self.showcase_size for r in rows):
             raise ValueError("user_histories needs one list of showcase rows per user")
 
 
@@ -160,13 +163,36 @@ def scope_note(state: DemoState) -> str:
     else:
         results = ("Results of the pre-registered criteria are pending: no confirmation verdict is shipped with "
                    "this demo, so no success is claimed.")
-    return ("## Scope\n\n" + results + "\n\n"
+    return ("## Scope\n\n" + MEASURE + "\n\n" + results + "\n\n"
             "**Limits of this demo**\n\n"
             f"- Repair text and tag suggestions come from a gallery of {len(state.gallery_tags)} videos, an "
             "approximation of the measured method, which searches all training videos.\n"
-            "- The pooled frames (or the uploaded cover) stand in for both the cover and the frames of a video.\n"
+            "- The pooled frames (or the uploaded cover) stand in for both the cover and the frames of a video. The "
+            "real cover features of ready items are ignored, so the audiences shown differ from those of the "
+            "measured R1.\n"
             "- English only: the text encoder and the training titles are English.\n"
-            "- The before/after galleries show a limited showcase of training videos, not a real feed.")
+            "- The before/after galleries show a limited showcase of training videos, not a real feed.\n\n"
+            + _gap_note(state.gallery_gap))
+
+
+def _gap_note(gap) -> str:
+    """The measured cost of searching the gallery instead of all training videos."""
+    try:
+        rows = [f"| {name} | {c['no_guard']:.4f} | {c['full']:.4f} | {c['gallery']:.4f} | "
+                f"{c['gallery'] - c['full']:+.4f} ({(c['gallery'] - c['full']) / c['full']:+.1%}) |"
+                for name, c in gap["conditions"].items()]
+        worse = ", ".join(name for name, c in gap["conditions"].items() if c["gallery"] < c["no_guard"])
+        head = (f"**Gallery gap, measured once:** NDCG@20 of the guard on R1, cold validation items of split 0, mean "
+                f"of 3 training seeds, rho = 0.5 (clean: nothing corrupted), with repair searching all "
+                f"{int(gap['warm_size'])} training videos or a gallery of {int(gap['gallery_size'])}. It covers only "
+                f"the smaller gallery, not the pooled frames standing in for the cover.")
+    except (KeyError, TypeError, ValueError, AttributeError, ZeroDivisionError):
+        rows = []
+    if not rows:
+        return "The gallery gap is not measured for this build."
+    return "\n".join([head, "", "| condition | no guard | guard, all training videos | guard, demo gallery | "
+                      "gallery minus all |", "|---|---|---|---|---|", *rows, "",
+                      f"With the demo gallery the guard scores below no guard on: {worse or 'none'}."])
 
 
 def inspect(state: DemoState, encode_images, cover_path, source: str, key, video, image, title: str) -> tuple:
@@ -217,6 +243,9 @@ def build_ui(state: DemoState, encode_images, cover_path=None):
         found = _covers(cover_path, "item", [key])
         return state.items.get(key, {}).get("title", ""), found[0] if found else None
 
+    def restore(source, key, title):
+        return preview(key)[0] if source == READY else title
+
     choices = [(f"{n}. {item['title'][:70] or '(no title)'}", key) for n, (key, item) in
                enumerate(state.items.items(), 1)]
     first = choices[0][1] if choices else None
@@ -232,8 +261,8 @@ def build_ui(state: DemoState, encode_images, cover_path=None):
             with gr.Column():
                 source = gr.Radio([READY, VIDEO, COVER], value=READY, label="Source")
                 item = gr.Dropdown(choices, value=first, label="Ready item")
-                item_cover = gr.Image(value=first_cover, label="Cover of the ready item", interactive=False,
-                                      height=200)
+                item_cover = gr.Image(value=first_cover, interactive=False, height=200,
+                                      label="Cover of the ready item (for display; the model sees its frames only)")
                 video = gr.Video(label="Upload a video (up to 5 frames, one per second)", sources=["upload"])
                 image = gr.Image(label="Or upload a cover image", type="pil", sources=["upload"], height=200)
                 title = gr.Textbox(value=first_title, label="Title with #hashtags (English)",
@@ -254,8 +283,9 @@ def build_ui(state: DemoState, encode_images, cover_path=None):
 
         item.change(preview, item, [title, item_cover])
         item.input(lambda: READY, None, source)
-        video.upload(lambda: VIDEO, None, source)
-        image.upload(lambda: COVER, None, source)
+        video.upload(lambda: (VIDEO, ""), None, [source, title])  # the ready item's title is not the upload's
+        image.upload(lambda: (COVER, ""), None, [source, title])
+        source.input(restore, [source, item, title], title)
         go.click(lambda *values: inspect(state, encode_images, cover_path, *values),
                  [source, item, video, image, title],
                  [decision, warnings, tags, frames, suggestions, before, after])
@@ -263,20 +293,20 @@ def build_ui(state: DemoState, encode_images, cover_path=None):
 
 
 def save_state(state: DemoState, path) -> None:
-    """Persist the demo data and nothing else: calibration numbers, gallery embeddings and hashtags, showcase
-    features, ready items, model, users and their showcase histories. The text cache is not saved. Tensors are
-    copied so that a slice never carries the rest of the tensor it was cut from."""
+    """Persist the demo data and nothing else: calibration numbers, gallery embeddings and hashtags, the showcase
+    size, ready items, model, users and their showcase histories. The text cache and the warm score values are not
+    saved. Tensors are copied so that a slice never carries the rest of the tensor it was cut from."""
     own = lambda t: t.detach().cpu().clone()
     guard, model = state.guard, state.model
     torch.save({
         "guard": {"params": asdict(guard.params), "mu": own(guard.mu), "tag_tau": float(guard.tag_tau),
-                  "title_tau": float(guard.title_tau), "warm_scores": own(guard.warm_scores),
+                  "title_tau": float(guard.title_tau),
                   "pool_text": own(guard.pool_text), "template": guard.template},
         "model": {"modalities": list(model.modalities), "dim": model.user_proj.out_features,
                   "weights": {k: own(v) for k, v in model.state_dict().items()}},
         "users": own(state.users),
         "user_histories": [[int(r) for r in h] for h in state.user_histories],
-        "showcase_feats": {k: own(v) for k, v in state.showcase_feats.items()},
+        "showcase_size": int(state.showcase_size),
         "gallery_visual": own(state.gallery_visual),
         "gallery_tags": [tuple(t) for t in state.gallery_tags],
         "items": {k: {"title": str(v["title"]), "frames": own(v["frames"])} for k, v in state.items.items()},
@@ -284,19 +314,21 @@ def save_state(state: DemoState, path) -> None:
 
 
 def load_state(path, encode_text) -> DemoState:
-    """Read a saved state, with a fresh text cache over `encode_text` and the verdict.json beside `path`, if any."""
+    """Read a saved state, with a fresh text cache over `encode_text` and the verdict.json and gallery_gap.json
+    beside `path`, if any."""
     d = torch.load(path, map_location="cpu", weights_only=True)
     g, m = d["guard"], d["model"]
-    guard = Guard(GuardParams(**g["params"]), g["mu"], g["tag_tau"], g["title_tau"], g["warm_scores"],
+    guard = Guard(GuardParams(**g["params"]), g["mu"], g["tag_tau"], g["title_tau"], torch.empty(0),
                   d["gallery_visual"], g["pool_text"], TextCache(encode_text), g["template"])
     model = Recommender(m["modalities"], d["gallery_visual"].shape[1], m["dim"])
     model.load_state_dict(m["weights"])
-    return DemoState(guard, model.eval(), d["users"], d["user_histories"], d["showcase_feats"], d["gallery_visual"],
+    return DemoState(guard, model.eval(), d["users"], d["user_histories"], d["showcase_size"], d["gallery_visual"],
                      d["gallery_tags"], {k: {n: v[n] for n in ITEM_KEYS} for k, v in d["items"].items()},
-                     _read_verdict(Path(path).with_name("verdict.json")))
+                     _read_json(Path(path).with_name("verdict.json")),
+                     _read_json(Path(path).with_name("gallery_gap.json")))
 
 
-def _read_verdict(path: Path) -> dict | None:
+def _read_json(path: Path) -> dict | None:
     try:
         return json.loads(path.read_text())
     except (OSError, ValueError):
@@ -304,8 +336,8 @@ def _read_verdict(path: Path) -> dict | None:
 
 
 def main(space_dir="."):
-    """Entry point of the Space's app.py: state.pt, optional verdict.json and covers/{item,showcase}_<key>.jpg in
-    `space_dir`; CLIP is loaded on CPU at the first request that needs it."""
+    """Entry point of the Space's app.py: state.pt, optional verdict.json and gallery_gap.json, and
+    covers/{item,showcase}_<key>.jpg in `space_dir`; CLIP is loaded on CPU at the first request that needs it."""
     clip = lru_cache(maxsize=1)(lambda: data.clip_encoders("cpu"))
     state = load_state(os.path.join(space_dir, "state.pt"), lambda texts: clip()[0](texts))
     covers = os.path.join(space_dir, "covers")

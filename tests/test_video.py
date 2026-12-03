@@ -3,6 +3,7 @@ import socket
 import subprocess
 
 import pytest
+from PIL import Image
 
 from crossmodal_guard.video import VideoError, extract_frames
 
@@ -70,3 +71,23 @@ def test_playlist_upload_does_not_reach_the_network(tmp_path):
             extract_frames(str(p))
         with pytest.raises(BlockingIOError):  # nobody connected
             server.accept()
+
+
+@needs_ffmpeg
+def test_oversized_frames_raise_video_error(tmp_path, monkeypatch):
+    make_video(tmp_path / "v.mp4", 1)
+    monkeypatch.setattr(Image, "MAX_IMAGE_PIXELS", 100)  # 64x64 frames are now a "decompression bomb"
+    with pytest.raises(VideoError, match="frame"):
+        extract_frames(str(tmp_path / "v.mp4"))
+
+
+@needs_ffmpeg
+def test_unloadable_frames_raise_video_error(tmp_path, monkeypatch):
+    make_video(tmp_path / "v.mp4", 1)
+
+    def broken(*args, **kwargs):
+        raise OSError("image file is truncated")
+
+    monkeypatch.setattr(Image, "open", broken)
+    with pytest.raises(VideoError, match="frame"):
+        extract_frames(str(tmp_path / "v.mp4"))

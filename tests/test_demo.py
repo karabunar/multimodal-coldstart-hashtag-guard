@@ -18,20 +18,19 @@ GALLERY_TAGS = [("cat", "kitten")] * 12 + [("cat", "pet", "Cute Cat")] * 8 + [("
 FRAMES_CAT = torch.stack([basis("cat")] * 3)
 
 
-def make_state(fallback="repair", verdict=None, n_users=60) -> DemoState:
+def make_state(fallback="repair", verdict=None, n_users=60, gallery_gap=None) -> DemoState:
     torch.manual_seed(0)
     gallery = torch.stack([basis("cat")] * 20 + [basis("car")] * 20)
     guard = Guard(GuardParams(tag_pct=10.0, title_pct=10.0, fallback=fallback, k=3), mu=torch.zeros(DIM),
                   tag_tau=0.5, title_tau=0.5, warm_scores=torch.linspace(0, 1, 50), pool_visual=gallery,
                   pool_text=gallery.clone(), text_cache=TextCache(encode))
-    showcase = torch.stack([basis(NAMES[i % 4]) for i in range(12)])
     return DemoState(guard=guard, model=Recommender(["text", "cover", "frames"], DIM, 4).eval(),
                      users=torch.randn(n_users, 4), user_histories=[[i % 12, (i * 5 + 1) % 12] for i in range(n_users)],
-                     showcase_feats={m: showcase.clone() for m in ("text", "cover", "frames")},
+                     showcase_size=12,
                      gallery_visual=gallery, gallery_tags=GALLERY_TAGS,
                      items={7: {"title": "cat # cat", "frames": FRAMES_CAT.clone()},
                             9: {"title": "", "frames": torch.stack([basis("car")])}},
-                     verdict=verdict)
+                     verdict=verdict, gallery_gap=gallery_gap)
 
 
 STATE = make_state()
@@ -82,9 +81,11 @@ def test_absent_text_embedding_matches_gated_fusion():
     st = make_state()
     visual, text = basis("cat"), basis("car")
     feats = {"text": text[None], "cover": visual[None], "frames": visual[None]}
-    want = GatedFusion(st.model, st.showcase_feats, {i: i for i in range(12)}).score(
+    shown = torch.stack([basis(NAMES[i % 4]) for i in range(12)])
+    warm, id2row = {m: shown for m in ("text", "cover", "frames")}, {i: i for i in range(12)}
+    want = GatedFusion(st.model, warm, id2row).score(
         st.user_histories, feats, torch.tensor([0]), torch.tensor([False]))[:, 0]
-    users = user_matrix(st.model, st.showcase_feats, {i: i for i in range(12)}, st.user_histories)
+    users = user_matrix(st.model, warm, id2row, st.user_histories)
     got = users @ demo.item_embedding(st.model, visual, text, present=False)
     assert torch.allclose(got, want)
 
@@ -169,8 +170,10 @@ def test_saved_state_holds_only_demo_data(tmp_path):
     assert (tmp_path / "s.pt").stat().st_size < 60_000
     assert b"secret warm title" not in (tmp_path / "s.pt").read_bytes()
     d = torch.load(tmp_path / "s.pt", weights_only=True)
-    assert set(d) == {"guard", "model", "users", "user_histories", "showcase_feats", "gallery_visual", "gallery_tags",
+    assert set(d) == {"guard", "model", "users", "user_histories", "showcase_size", "gallery_visual", "gallery_tags",
                       "items"}
+    assert d["showcase_size"] == 12
+    assert set(d["guard"]) == {"params", "mu", "tag_tau", "title_tau", "pool_text", "template"}  # no warm scores
     assert set(d["items"][7]) == {"title", "frames"}
 
 
@@ -224,6 +227,69 @@ def test_reason_is_one_sentence_about_the_action(title, fallback, action, words)
 
 def test_reason_without_visual_signal():
     assert "no visual" in demo.reason(analyze(torch.empty(0, DIM), "car", STATE).decision)
+
+
+@pytest.mark.parametrize("verdict", [None, {"combined": {"c1": True}}])
+def test_scope_note_names_the_metric_the_recommender_and_rho(verdict):
+    note = demo.scope_note(make_state(verdict=verdict))
+    assert all(word in note for word in ("NDCG@20", "R1", "rho = 0.5", "rho = 0.1", "R2"))
+
+
+def test_scope_note_says_ready_item_covers_are_ignored():
+    note = demo.scope_note(STATE)
+    assert "real cover features of ready items are ignored" in note and "differ from those of the measured R1" in note
+
+
+GAP = {"gallery_size": 2000, "warm_size": 15376, "conditions": {
+    "clean": {"no_guard": 0.0615, "full": 0.0621, "gallery": 0.0611},
+    "spam_rare": {"no_guard": 0.056, "full": 0.058, "gallery": 0.05912}}}
+
+
+def test_scope_note_shows_the_gallery_gap_numbers():
+    note = demo.scope_note(make_state(gallery_gap=GAP))
+    assert "15376" in note and "2000" in note and "cold validation" in note
+    assert "| clean | 0.0615 | 0.0621 | 0.0611 | -0.0010 (-1.6%) |" in note
+    assert "| spam_rare | 0.0560 | 0.0580 | 0.0591 | +0.0011 (+1.9%) |" in note
+    assert "With the demo gallery the guard scores below no guard on: clean." in note
+
+
+def test_scope_note_says_when_the_gallery_guard_is_nowhere_below_no_guard():
+    gap = {**GAP, "conditions": {"clean": {"no_guard": 0.05, "full": 0.06, "gallery": 0.055}}}
+    assert "scores below no guard on: none." in demo.scope_note(make_state(gallery_gap=gap))
+
+
+@pytest.mark.parametrize("gap", [None, {}, [], {"conditions": 3}, {"conditions": {"clean": {"full": 0.1}}},
+                                 {**GAP, "conditions": {}}])
+def test_scope_note_says_when_the_gallery_gap_is_not_available(gap):
+    note = demo.scope_note(make_state(gallery_gap=gap))
+    assert "gallery gap is not measured" in note and "| clean |" not in note
+
+
+def test_gallery_gap_shipped_next_to_the_state_is_loaded(tmp_path):
+    save_state(STATE, tmp_path / "s.pt")
+    assert load_state(tmp_path / "s.pt", encode).gallery_gap is None
+    (tmp_path / "gallery_gap.json").write_text(json.dumps(GAP))
+    assert load_state(tmp_path / "s.pt", encode).gallery_gap == GAP
+
+
+def handlers(ui, block: str, event: str) -> list:
+    return [f for f in ui.fns.values()
+            if any(name == event and ui.blocks[i].get_block_name() == block for i, name in f.targets)]
+
+
+@pytest.mark.parametrize("block,source", [("video", demo.VIDEO), ("image", demo.COVER)])
+def test_uploading_selects_the_source_and_clears_the_title(tmp_path, block, source):
+    ui = build_ui(STATE, fake_images, covers(tmp_path))
+    [f] = [f for f in handlers(ui, block, "upload") if len(f.outputs) == 2]
+    assert [o.get_block_name() for o in f.outputs] == ["radio", "textbox"]
+    assert f.fn() == (source, "")
+
+
+def test_going_back_to_ready_items_restores_the_title(tmp_path):
+    ui = build_ui(STATE, fake_images, covers(tmp_path))
+    [f] = handlers(ui, "radio", "input")
+    assert f.fn(demo.READY, 7, "") == "cat # cat"
+    assert f.fn(demo.VIDEO, 7, "typed") == "typed"
 
 
 def fake_images(images):

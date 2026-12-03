@@ -1,4 +1,5 @@
 """Guard layer in front of a content-based recommender."""
+import copy
 from dataclasses import dataclass
 
 import torch
@@ -80,6 +81,13 @@ class Guard:
         tag_scores = alignment({"text": tag_emb, "cover": own}, mu=mu)
         return cls(params, mu, adaptive_tau(tag_scores, params.tag_pct), adaptive_tau(warm_scores, params.title_pct),
                    warm_scores, vis[warm_rows], feats["text"][warm_rows], text_cache, template)
+
+    def with_pool(self, feats, rows) -> "Guard":
+        """The same calibration, with repair searching only the items in `rows` (copied out of `feats`)."""
+        rows = torch.as_tensor(rows)
+        out = copy.copy(self)
+        out.pool_visual, out.pool_text = visual(feats)[rows], feats["text"][rows]
+        return out
 
     def score_text(self, text: torch.Tensor, visual: torch.Tensor) -> torch.Tensor:
         """Score of each row of `text` [N, d] against one visual embedding [d], on the device of `visual`."""

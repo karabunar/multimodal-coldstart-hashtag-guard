@@ -34,7 +34,10 @@ def _ffmpeg(path: str, out: str, options: list[str]) -> list[Image.Image]:
         raise VideoError("ffmpeg is not installed") from e
     except subprocess.TimeoutExpired as e:
         raise VideoError("reading this video took too long") from e
-    return [_load(p) for p in sorted(Path(out).glob("*.png"))]
+    try:
+        return [_load(p) for p in sorted(Path(out).glob("*.png"))]
+    except (OSError, Image.DecompressionBombError) as e:  # the frame size comes from the untrusted video
+        raise VideoError("a frame of this video is broken or too large to load") from e
 
 
 def _load(path: Path) -> Image.Image:
