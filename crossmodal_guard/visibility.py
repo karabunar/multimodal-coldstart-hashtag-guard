@@ -1,4 +1,6 @@
 """Measures of what the guard layer catches, and of the exposure attacked items gain."""
+from collections import Counter
+
 import numpy as np
 import torch
 
@@ -28,10 +30,10 @@ def lift(method_attack: np.ndarray, base_clean: np.ndarray) -> float:
     return float(np.mean(method_attack)) / base if base else float("nan")
 
 
-def tag_detection(guard, scenario, rows, visual) -> tuple[np.ndarray, np.ndarray]:
-    """(-score, is_injected) for every hashtag of every row, scored against `visual` [n_items, d].
-    A tag key repeated within a row counts once. Rows without a title string or a visual embedding are skipped."""
-    items = []  # (row, templated tag strings, injected flags)
+def _judged_tags(scenario, rows, visual) -> list[tuple[int, dict[str, str], list[bool]]]:
+    """(row, {tag key: first spelling}, injected flag per key) for every row with a title string, a visual embedding
+    and at least one hashtag. A tag key repeated within a row counts once."""
+    items = []
     for row in rows.tolist():
         title = scenario.titles[row]
         if title is None or not visual[row].any():
@@ -41,9 +43,31 @@ def tag_detection(guard, scenario, rows, visual) -> tuple[np.ndarray, np.ndarray
             first.setdefault(tag_key(tag), tag)
         if first:
             added = scenario.injected.get(row, frozenset())
-            items.append((row, [guard.template.format(t) for t in first.values()], [k in added for k in first]))
+            items.append((row, first, [k in added for k in first]))
+    return items
+
+
+def tag_detection(guard, scenario, rows, visual) -> tuple[np.ndarray, np.ndarray]:
+    """(-score, is_injected) for every hashtag of every row, scored against `visual` [n_items, d].
+    A tag key repeated within a row counts once. Rows without a title string or a visual embedding are skipped."""
+    items = [(row, [guard.template.format(t) for t in first.values()], flags)
+             for row, first, flags in _judged_tags(scenario, rows, visual)]
     if not items:
         return np.empty(0), np.empty(0, dtype=bool)
     guard.text_cache([t for _, texts, _ in items for t in texts])  # encode in full batches, not item by item
     scores = [-guard.score_text(guard.text_cache(texts), visual[row]).cpu().numpy() for row, texts, _ in items]
     return np.concatenate(scores), np.array([f for _, _, flags in items for f in flags])
+
+
+def warm_tag_counts(titles_by_row: dict[int, str], warm_rows) -> Counter:
+    """Tag key -> number of the warm titles that contain it."""
+    return Counter(key for row in warm_rows for key in {tag_key(t) for t in parse_title(titles_by_row[row]).tags})
+
+
+def tag_frequency(counts: Counter, scenario, rows, visual) -> tuple[np.ndarray, np.ndarray]:
+    """A detector that never looks at the video: (score, is_injected) for the same tags, in the same order, as
+    tag_detection, the score being the number of warm titles that contain the tag key (`counts`, see
+    warm_tag_counts); higher = more likely injected, as spam tags are drawn from the frequent warm tags."""
+    items = _judged_tags(scenario, rows, visual)
+    return (np.array([counts[k] for _, first, _ in items for k in first], dtype=float),
+            np.array([f for _, _, flags in items for f in flags], dtype=bool))

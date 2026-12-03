@@ -220,12 +220,53 @@ def test_variants_get_a_warm_calibrated_guard_blocklist_keys_and_the_corruption_
 @pytest.mark.parametrize("field,value,match", [("pool", "train", "pool"), ("recs", ("R1", "R3"), "R3"),
                                                ("variants", ("guard", "gaurd"), "gaurd"),
                                                ("variants", ("hard_repair_old",), "hard_repair_old"),
-                                               ("models", {}, "model")])
-def test_evaluate_rejects_bad_arguments(field, value, match):
+                                               ("models", {}, "model"),
+                                               ("conditions", ("clean", "spam_rar"), "spam_rar"),
+                                               ("conditions", ("clean", "clean"), "twice"),
+                                               ("rhos", (0.5, 0.0), "rho"), ("rhos", (1.5,), "rho"),
+                                               ("rhos", ("0.5",), "rho"), ("rhos", (0.5, 0.5), "twice")])
+def test_evaluate_rejects_bad_arguments(field, value, match, monkeypatch):
+    monkeypatch.setattr(experiment.Guard, "calibrate", lambda *a, **k: pytest.fail("checked after the work began"))
     args = dict(zip(("inputs", "split", "pool", "models", "params", "hard", "conditions", "rhos", "variants", "recs",
                      "template"), tiny_run()))
     with pytest.raises(ValueError, match=match):
         evaluate(**{**args, field: value})
+
+
+def test_check_cells_accepts_every_condition_and_rhos_in_the_unit_interval():
+    experiment.check_cells(ALL_CONDITIONS, (0.1, 0.5, 1))
+
+
+@pytest.mark.parametrize("pool,seed,expected", [("test", 0, 0), ("test", 2, 2), ("val", 0, 1000), ("val", 2, 1002)])
+def test_corruption_seed_is_the_training_seed_on_test_and_offset_on_val(pool, seed, expected):
+    assert experiment.corruption_seed(pool, seed) == expected
+
+
+def test_corruption_seed_rejects_an_unknown_pool():
+    with pytest.raises(ValueError, match="pool"):
+        experiment.corruption_seed("train", 0)
+
+
+def test_the_observer_sees_every_applied_variant_and_changes_nothing():
+    seen = []
+    args = tiny_run(conditions=("clean", "spam_rare", "drop_text"), variants=("no_guard", "guard"), recs=("R1",),
+                    pool="val")
+    observed = evaluate(*args, hard_old=HARD, observe=lambda *a: seen.append(a))
+    plain = evaluate(*args, hard_old=HARD)
+    assert observed.keys() == plain.keys()
+    assert all(np.array_equal(observed[k][m], plain[k][m]) for k in plain for m in plain[k])
+    cells = (("clean", 0.0), ("spam_rare", 0.5), ("drop_text", 0.5))
+    assert [a[:4] for a in seen] == [(s, c, rho, n) for s in SEEDS for c, rho in cells
+                                     for n in ("no_guard", "guard", "hard_repair_old")]
+    for seed, cond, rho, name, scn, applied, ctx in seen:
+        expected = build_scenario(cond, rho, INPUTS.feats, SPLIT.val_rows, INPUTS.titles_by_row, SPLIT.pools,
+                                  SPLIT.prototype, INPUTS.text_cache, experiment.corruption_seed("val", seed))
+        assert scn.name == cond and torch.equal(scn.attacked, expected.attacked) and scn.titles == expected.titles
+        assert ctx.hard == (HARD if name == "hard_repair_old" else tiny_run()[5])
+        if name == "guard" and cond != "drop_text":
+            assert set(applied.decisions) == set(SPLIT.val_rows.tolist())
+        else:
+            assert applied.decisions == {}
 
 
 @pytest.mark.skipif(not torch.cuda.is_available(), reason="needs a GPU")

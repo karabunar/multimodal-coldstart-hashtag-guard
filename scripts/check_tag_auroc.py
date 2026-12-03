@@ -13,7 +13,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from crossmodal_guard.config import load_config
 from crossmodal_guard.defense import visual
 from crossmodal_guard.evaluation import auroc
-from crossmodal_guard.experiment import check_text_cache, load_inputs, make_split
+from crossmodal_guard.experiment import check_text_cache, corruption_seed, load_inputs, make_split
 from crossmodal_guard.guard import Guard, GuardParams
 from crossmodal_guard.scenarios import build_scenario
 from crossmodal_guard.visibility import tag_detection
@@ -21,7 +21,7 @@ from crossmodal_guard.visibility import tag_detection
 THRESHOLD = 0.65
 TEMPLATES = ("{}", "a video about {}")  # the second is tried only if the first fails
 SPAM = ("spam_popular", "spam_rare")
-RHO, SEED = 0.5, 1000
+RHO, SEED = 0.5, corruption_seed("val", 0)  # 1000, as the gate was run
 MIN_COSINE = 0.999
 
 

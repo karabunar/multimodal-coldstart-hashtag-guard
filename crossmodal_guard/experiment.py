@@ -14,7 +14,7 @@ from .evaluation import rank_metrics
 from .guard import Guard, GuardParams, TextCache
 from .model import Recommender, train
 from .recommenders import ContentKNN, GatedFusion
-from .scenarios import build_scenario, tag_pools
+from .scenarios import CONDITIONS, build_scenario, tag_pools
 from .tags import tag_key
 from .variants import VARIANTS, HardParams, VariantCtx, apply_variant
 from .visibility import share_in, top_k
@@ -94,9 +94,30 @@ def train_models(inputs: Inputs, split: Split, cfg, seed: int) -> dict[str, Reco
     return models
 
 
+def corruption_seed(pool: str, seed: int) -> int:
+    """The seed the scenarios of training seed `seed` are corrupted with: the training seed itself on pool "test",
+    seed + 1000 on pool "val"."""
+    if pool not in POOLS:
+        raise ValueError(f"pool must be one of {POOLS}, got {pool!r}")
+    return seed + (VAL_SEED_OFFSET if pool == "val" else 0)
+
+
+def check_cells(conditions, rhos) -> None:
+    """ValueError unless every condition is known and every rho is a number in (0, 1], none given twice."""
+    unknown = [c for c in conditions if c not in CONDITIONS]
+    if unknown:
+        raise ValueError(f"unknown condition: {unknown} (known: {CONDITIONS})")
+    bad = [r for r in rhos if isinstance(r, bool) or not isinstance(r, (int, float)) or not 0 < r <= 1]
+    if bad:
+        raise ValueError(f"every rho must be a number in (0, 1], got {bad}")
+    for kind, values in (("condition", conditions), ("rho", rhos)):
+        if len(set(values)) < len(values):
+            raise ValueError(f"a {kind} is given twice: {list(values)}")
+
+
 def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], params: GuardParams, hard: HardParams,
              conditions, rhos, variants, recs, template: str, hard_old: HardParams | None = None,
-             pool_rows=None) -> dict:
+             pool_rows=None, observe=None) -> dict:
     """Per-user metrics on the cold items of `pool` ("val" or "test"), averaged over the training seeds of `models`
     ({seed: train_models(...)}).
 
@@ -109,8 +130,11 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
     The guard is calibrated once, on the warm items of `split`; the blocklist holds the tag keys of its popular pool.
     With `pool_rows` (warm rows), the guard's repair searches only those; its calibration still uses all warm items.
     Within a training seed one scenario per (cond, rho) serves every variant and recommender. It is corrupted with
-    the training seed for pool "test" and seed + 1000 for pool "val"; the variants draw from the same seed."""
+    corruption_seed(pool, seed); the variants draw from the same seed.
+    With `observe`, observe(seed, cond, rho, name, scenario, applied, ctx) is called after each variant is applied
+    (`name` as reported, `applied` from apply_variant, `ctx` the VariantCtx used); it must not modify its arguments."""
     _check_arguments(pool, models, variants, recs)
+    check_cells(conditions, rhos)
     rows = split.val_rows if pool == "val" else split.test_rows
     examples = eval_examples(inputs.histories, split.warm, split.val if pool == "val" else split.test)
     histories = [h for h, _ in examples]
@@ -133,7 +157,7 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
 
     per_seed = defaultdict(list)
     for seed in sorted(models):
-        corrupt_seed = seed + (VAL_SEED_OFFSET if pool == "val" else 0)
+        corrupt_seed = corruption_seed(pool, seed)
         scorers = {r: _recommender(r, models[seed], inputs) for r in active}
         clean_top = {r: top_k(s.score(histories, inputs.feats, rows, all_present), K) for r, s in scorers.items()}
         for cond, rho in cells:
@@ -143,6 +167,8 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
             unchanged = {}  # rec -> metrics of the scenario as it is; shared by every variant that leaves it so
             for name, variant, run_ctx, run_recs in runs:
                 applied = apply_variant(variant, scn, rows, run_ctx, corrupt_seed)
+                if observe is not None:
+                    observe(seed, cond, rho, name, scn, applied, run_ctx)
                 as_is = applied.feats is scn.feats and bool(applied.present.all())
                 for r in run_recs:
                     if as_is and r in unchanged:

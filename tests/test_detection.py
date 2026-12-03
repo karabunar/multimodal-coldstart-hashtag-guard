@@ -1,5 +1,6 @@
 import csv
 import json
+from collections import Counter
 
 import numpy as np
 import pytest
@@ -13,7 +14,7 @@ from crossmodal_guard.evaluation import auroc
 from crossmodal_guard.experiment import Inputs, check_text_cache, load_inputs, make_split
 from crossmodal_guard.guard import Guard, GuardParams, TextCache
 from crossmodal_guard.scenarios import Scenario, build_scenario, tag_pools
-from crossmodal_guard.visibility import tag_detection
+from crossmodal_guard.visibility import tag_detection, tag_frequency, warm_tag_counts
 from scripts import check_tag_auroc
 from tests.fakes import DIM, basis, encode
 
@@ -52,6 +53,29 @@ def test_score_is_negated_alignment_and_a_repeated_key_counts_once_per_row():
 def test_tags_are_scored_through_the_guard_template():
     y_score, _ = tag_detection(make_guard("car {}"), scenario({0: "# cat"}), torch.tensor([0]), VISUAL)
     assert np.allclose(y_score, [-(0.5 ** 0.5)])
+
+
+def test_warm_tag_counts_count_titles_not_occurrences_and_match_keys():
+    titles = {0: "a # Big Cat # bigcat # car", 1: "# BIG CAT", 2: "no tags", 3: "# car"}
+    assert warm_tag_counts(titles, [0, 1, 2]) == Counter({"bigcat": 2, "car": 1})
+
+
+def test_frequency_detector_scores_the_same_tags_as_the_clip_detector():
+    vis = VISUAL.clone()
+    vis[3] = 0
+    scn = scenario({0: "x # Big Cat # bigcat # car", 1: "# car # dog", 2: None, 3: "# car", 4: "plain"},
+                   {0: frozenset({"car"}), 1: frozenset({"dog"})})
+    counts = Counter({"car": 7, "bigcat": 2})
+    clip_score, clip_true = tag_detection(make_guard(), scn, torch.arange(5), vis)
+    freq_score, freq_true = tag_frequency(counts, scn, torch.arange(5), vis)
+    assert freq_score.tolist() == [2, 7, 7, 0] and freq_true.tolist() == clip_true.tolist() == [False, True, False, True]
+    assert len(clip_score) == 4
+    empty_score, empty_true = tag_frequency(counts, scn, torch.tensor([2, 3, 4]), vis)
+    assert len(empty_score) == len(empty_true) == 0
+
+
+def test_the_gate_corrupts_with_the_val_seed_of_training_seed_0():
+    assert check_tag_auroc.SEED == experiment.corruption_seed("val", 0) == 1000
 
 
 def test_rows_without_title_tags_or_visual_contribute_nothing():
