@@ -4,7 +4,7 @@ from dataclasses import dataclass, replace
 import torch
 
 from .defense import SALT, adaptive_tau, alignment, hard_fallback, visual
-from .guard import Decision, Guard, TextCache
+from .guard import Decision, Guard
 from .scenarios import Scenario
 from .tags import join_title, parse_title, tag_key
 
@@ -47,9 +47,9 @@ def apply_variant(name: str, scn: Scenario, rows: torch.Tensor, ctx: VariantCtx,
         out = hard_fallback(scn.feats, rows, scores, tau, ctx.warm_rows, ctx.hard.k)
         return Applied(out, torch.ones(len(ids), dtype=torch.bool), {})
     if name == "drop_all_tags":
-        return _remove_tags(scn, ids, ctx.guard.text_cache, lambda tag: True)
+        return _remove_tags(scn, ids, ctx.guard, lambda tag: True)
     if name == "blocklist":
-        return _remove_tags(scn, ids, ctx.guard.text_cache, lambda tag: tag_key(tag) in ctx.blocklist)
+        return _remove_tags(scn, ids, ctx.guard, lambda tag: tag_key(tag) in ctx.blocklist)
     vis = visual(scn.feats)
     _encode_tags(ctx.guard, scn, ids)
     use_fallback = name != "guard_tags_only"
@@ -67,8 +67,9 @@ def _with_text(feats: dict, ids: list[int], text: torch.Tensor) -> dict:
     return out
 
 
-def _remove_tags(scn: Scenario, ids: list[int], text_cache: TextCache, removes) -> Applied:
-    """Re-encode every title that loses a tag; one with nothing left has no text."""
+def _remove_tags(scn: Scenario, ids: list[int], guard: Guard, removes) -> Applied:
+    """Re-encode every title that loses a tag. A title with nothing left takes the guard's fallback, as an empty
+    title does in Guard.check (owner-approved deviation, docs/guard_deviations.md); without a visual it has no text."""
     remaining = {}
     for r in ids:
         if scn.titles[r] is None:
@@ -80,9 +81,16 @@ def _remove_tags(scn: Scenario, ids: list[int], text_cache: TextCache, removes) 
     out = dict(scn.feats, text=scn.feats["text"].clone())
     encoded = [r for r, s in remaining.items() if s]
     if encoded:
-        out["text"][encoded] = text_cache([remaining[r] for r in encoded]).to(out["text"])
-    out["text"][[r for r, s in remaining.items() if not s]] = 0
-    return Applied(out, torch.tensor([remaining.get(r) != "" for r in ids]), {})
+        out["text"][encoded] = guard.text_cache([remaining[r] for r in encoded]).to(out["text"])
+    present = {r: True for r in ids}
+    vis = visual(scn.feats)
+    for r in [r for r, s in remaining.items() if not s]:
+        if vis[r].any():
+            decision = guard.fall_back(None, (), scn.feats["text"][r], vis[r])
+            out["text"][r], present[r] = decision.text, decision.text_present
+        else:
+            out["text"][r], present[r] = 0, False
+    return Applied(out, torch.tensor([present[r] for r in ids]), {})
 
 
 def _encode_tags(guard: Guard, scn: Scenario, ids: list[int]) -> None:

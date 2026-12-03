@@ -124,9 +124,34 @@ def test_drop_all_tags_keeps_only_the_body():
     assert torch.allclose(a.feats["text"][ROWS], basis("cat").expand(len(ROWS), DIM)) and a.present.all()
 
 
-def test_drop_all_tags_with_empty_body_marks_text_absent():
-    a = apply_variant("drop_all_tags", scenario_with("# cat"), ROWS, CTX, 0)
+@pytest.mark.parametrize("fallback", ["repair", "visual_only"])
+@pytest.mark.parametrize("name", ["drop_all_tags", "blocklist"])
+def test_a_title_left_empty_takes_the_guard_fallback(name, fallback):
+    """Owner-approved deviation (docs/guard_deviations.md): as in Guard.check for an empty title."""
+    c = ctx(fallback, blocklist={"car"})
+    scn = scenario_with("# car")  # visual cat: the guard's repair finds the cat neighbour
+    a = apply_variant(name, scn, ROWS, c, 0)
+    for i, r in enumerate(ROWS.tolist()):
+        expected = c.guard.fall_back(None, (), scn.feats["text"][r], scn.feats["frames"][r])
+        assert torch.equal(a.feats["text"][r], expected.text) and bool(a.present[i]) == expected.text_present
+    expected = basis("cat") if fallback == "repair" else torch.zeros(DIM)
+    assert torch.allclose(a.feats["text"][ROWS], expected.expand(len(ROWS), DIM))
+    assert a.present.all() if fallback == "repair" else not a.present.any()
+    assert a.decisions == {}
+
+
+@pytest.mark.parametrize("name", ["drop_all_tags", "blocklist"])
+def test_a_title_left_empty_without_a_visual_has_no_text(name):
+    a = apply_variant(name, scenario_with("# car", visual=None), ROWS, ctx(blocklist={"car"}), 0)
     assert not a.present.any() and not a.feats["text"][ROWS].any()
+
+
+def test_only_titles_left_empty_fall_back():
+    scn = scenario_with("# car")
+    scn.titles.update(dict.fromkeys(ROWS[4:].tolist(), "dog # car"))
+    a = apply_variant("drop_all_tags", scn, ROWS, CTX, 0)
+    assert torch.allclose(a.feats["text"][ROWS[:4]], basis("cat").expand(4, DIM))  # repaired from the cat neighbour
+    assert torch.allclose(a.feats["text"][ROWS[4:]], basis("dog").expand(4, DIM)) and a.present.all()
 
 
 @pytest.mark.parametrize("name", ["drop_all_tags", "blocklist"])
