@@ -8,11 +8,22 @@ Amaç: gerçek başlıklardaki her hashtag'in videoya uyup uymadığını işare
 | Dosya | İçerik |
 |---|---|
 | `claude.csv` | 335 işaretin tamamı. **Yapay zekâ etiketidir** (Claude, sheet'lere bakarak). Raporda "yapay zekâ etiketi" diye yazılır, insan etiketi diye sunulmaz. |
-| `human.csv` | Bu 335 işaretten rastgele seçilmiş 70 tanesi; `label` sütunu boş. Proje sahibi doldurur. |
-| `result.json` | `scripts/label_agreement.py` çıktısı (uyum ve etiket ölçütleri). |
+| `human_round1.csv` | Bu 335 işaretten rastgele seçilmiş 70 tanesi, proje sahibinin ilk turu. **Birincil, bağımsız kayıt** (aşağıya bakın). |
+| `result_round1.json` | İlk turun `scripts/label_agreement.py` çıktısı (uyum ve etiket ölçütleri). |
+| `human.csv` | Aynı 70 işaret, proje sahibinin ikinci turu (aşağıya bakın). |
+| `result.json` | İkinci turun `scripts/label_agreement.py` çıktısı. |
 
-Her iki CSV'nin sütunları `item, tag, label`: `item` öğe kimliği, `tag` başlıktaki etiket (aynı etiket anahtarı bir
+Tüm CSV'lerin sütunları `item, tag, label`: `item` öğe kimliği, `tag` başlıktaki etiket (aynı etiket anahtarı bir
 öğede bir kez yer alır), `label` aşağıdaki dört değerden biri.
+
+## İki etiketleme turu
+
+- **Birincil ve bağımsız kayıt:** `human_round1.csv` ve ondan hesaplanan `result_round1.json`. Bu, proje sahibinin
+  ilk ve bağımsız turudur. Bu turda `genel` hiç kullanılmadı.
+- **İkinci tur:** `human.csv` ve `result.json`. `genel` kategorisi açıklandıktan ve iki etiketin toplu karşılaştırması
+  görüldükten sonra yapıldı; 70 işaretten 10'u değişti. Bağımsız değildir, yalnız ek bilgi olarak raporlanır.
+- İki turda da kappa 0.6'nın altındadır; yapay zekâ etiketleri kanıt sayılmaz, ölçütler yalnız insan alt kümesi için
+  betimseldir. Sayılar: `docs/results/guard_results.md`.
 
 ## Proje sahibi için: `human.csv` nasıl doldurulur
 
@@ -95,4 +106,5 @@ duyarlılık `uyumsuz` (pozitif) ile `uyumlu` (negatif) üzerinden hesaplanır.
 
 - Örnek ve sheet'ler: `python scripts/label_sample.py --config configs/guard.yaml` (CSV'lerin üzerine asla yazmaz).
 - Uyum ve ölçütler (insan etiketleri tamamlandıktan sonra): `python scripts/label_agreement.py --config
-  configs/guard.yaml` -> `docs/labels/result.json`.
+  configs/guard.yaml` -> `docs/labels/result.json`. Betik her zaman `human.csv`'yi okur; ilk turun çıktısı
+  `result_round1.json` adıyla ayrıca saklandı.

@@ -1,5 +1,6 @@
 """Hand-labelled real hashtags: sampling, sheets, agreement between two labellers, and tag metrics.
 Nothing here imports the guard layer; score_marks only needs an object with its interface."""
+import json
 import random
 from pathlib import Path
 
@@ -97,6 +98,19 @@ def tag_metrics(labels: pd.Series, scores, tau: float) -> dict:
             "recall": float((dropped & pos).sum() / pos.sum()) if pos.any() else float("nan"),
             "drop_rate": {l: float(dropped[labels == l].mean()) if (labels == l).any() else float("nan")
                           for l in LABELS}}
+
+
+def json_text(value) -> str:
+    """Strict JSON for a result: nan and infinity (an undefined metric) are written as null."""
+    def plain(v):
+        if isinstance(v, dict):
+            return {k: plain(x) for k, x in v.items()}
+        if isinstance(v, (list, tuple)):
+            return [plain(x) for x in v]
+        if isinstance(v, (float, np.floating)):
+            return float(v) if np.isfinite(v) else None
+        return v
+    return json.dumps(plain(value), indent=2, ensure_ascii=False, allow_nan=False) + "\n"
 
 
 def score_marks(guard, marks: pd.DataFrame, visual: torch.Tensor, id2row: dict) -> np.ndarray:

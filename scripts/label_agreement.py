@@ -4,9 +4,9 @@ Usage: python scripts/label_agreement.py [--config configs/guard.yaml]
 Run only after human.csv is filled. If kappa >= 0.6 the AI labels are used: tag AUROC (uyumsuz positive, uyumlu
 negative, by a low guard score) and precision/recall of dropping tags below split 1's tag_tau. Otherwise the same
 numbers are given for the human subset only, as a description. The guard is calibrated on split 1's warm items with
-the template and parameters of configs/guard_frozen.yaml (next to the config). Writes docs/labels/result.json."""
+the template and parameters of configs/guard_frozen.yaml (next to the config). Writes docs/labels/result.json
+(strict JSON: a metric that is undefined, such as the drop rate of a label nobody used, is null)."""
 import argparse
-import json
 import sys
 from pathlib import Path
 
@@ -18,7 +18,7 @@ from crossmodal_guard.config import load_config
 from crossmodal_guard.defense import visual
 from crossmodal_guard.experiment import check_text_cache, load_inputs, make_split
 from crossmodal_guard.guard import Guard, GuardParams
-from crossmodal_guard.labels import LABELS, SPLIT, agreement, read_marks, score_marks, tag_metrics
+from crossmodal_guard.labels import LABELS, SPLIT, agreement, json_text, read_marks, score_marks, tag_metrics
 
 LABELS_DIR = Path("docs/labels")
 MIN_COSINE = 0.999
@@ -54,9 +54,9 @@ def main(argv=None) -> None:
                          for name, m in (("claude", claude), ("human", human))},
               "template": frozen["template"], "guard": frozen["guard"], "tag_tau": guard.tag_tau,
               "metrics": tag_metrics(marks.label, scores, guard.tag_tau)}
-    path = LABELS_DIR / "result.json"
-    path.write_text(json.dumps(result, indent=2, ensure_ascii=False) + "\n")
-    print(json.dumps(result, indent=2, ensure_ascii=False))
+    text = json_text(result)  # strict JSON: an undefined metric (nan) is null
+    (LABELS_DIR / "result.json").write_text(text)
+    print(text, end="")
 
 
 if __name__ == "__main__":

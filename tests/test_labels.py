@@ -1,4 +1,6 @@
+import json
 import math
+import types
 
 import numpy as np
 import pandas as pd
@@ -7,8 +9,9 @@ import torch
 from PIL import Image
 
 from crossmodal_guard.guard import Guard, GuardParams, TextCache
-from crossmodal_guard.labels import (LABELS, agreement, read_marks, sample_marks, score_marks, sheet, tag_metrics,
-                                     write_new)
+from crossmodal_guard.labels import (LABELS, agreement, json_text, read_marks, sample_marks, score_marks, sheet,
+                                     tag_metrics, write_new)
+from scripts import label_agreement
 from tests.fakes import DIM, basis, encode
 
 TITLES = {r: f"body {r} # a{r} # b{r}" for r in range(10)} | {
@@ -137,3 +140,39 @@ def test_read_marks_keeps_empty_labels(tmp_path):
     write_new(frame(["", "genel"]), path)
     got = read_marks(path)
     assert list(got.label) == ["", "genel"] and got.item.dtype == np.int64
+
+
+def strict(text):
+    def refuse(name):
+        raise ValueError(f"not strict JSON: {name}")
+    return json.loads(text, parse_constant=refuse)
+
+
+def test_json_text_writes_null_for_nan_and_infinity():
+    value = {"a": float("nan"), "b": [1.5, float("inf"), np.float64("-inf")], "c": {"d": "emin değil", "e": 2}}
+    text = json_text(value)
+    assert strict(text) == {"a": None, "b": [1.5, None, None], "c": {"d": "emin değil", "e": 2}}
+    assert text.endswith("}\n") and "değil" in text
+
+
+def test_label_agreement_writes_strict_json_with_null_for_an_unused_label(tmp_path, monkeypatch):
+    marks = frame(["uyumlu", "uyumsuz", "uyumlu", "emin değil"], items=[1, 1, 2, 2], tags=["a", "b", "c", "d"])
+    marks.to_csv(tmp_path / "human.csv", index=False)
+    frame(["uyumlu"] * 4, items=[1, 1, 2, 2], tags=["a", "b", "c", "d"]).to_csv(tmp_path / "claude.csv", index=False)
+    (tmp_path / "guard_frozen.yaml").write_text("guard: {tag_pct: 30, title_pct: 40, fallback: repair, k: 10}\n"
+                                                "template: '{}'\n")
+    guard = types.SimpleNamespace(tag_tau=0.5)
+    inputs = types.SimpleNamespace(feats={}, titles_by_row={}, text_cache=None, id2row={1: 0, 2: 1})
+    monkeypatch.setattr(label_agreement, "LABELS_DIR", tmp_path)
+    monkeypatch.setattr(label_agreement, "load_config", lambda path: {})
+    monkeypatch.setattr(label_agreement, "load_inputs", lambda cfg, device: inputs)
+    monkeypatch.setattr(label_agreement, "check_text_cache", lambda inputs: (0.0, 1.0, 4))
+    monkeypatch.setattr(label_agreement, "make_split", lambda inputs, cfg, seed: types.SimpleNamespace(
+        test={1, 2}, warm_rows=torch.arange(0)))
+    monkeypatch.setattr(label_agreement.Guard, "calibrate", lambda *args: guard)
+    monkeypatch.setattr(label_agreement, "visual", lambda feats: None)
+    monkeypatch.setattr(label_agreement, "score_marks", lambda g, m, v, ids: np.array([0.9, 0.1, 0.8, 0.2]))
+    label_agreement.main(["--config", str(tmp_path / "guard.yaml")])
+    result = strict((tmp_path / "result.json").read_text())
+    assert result["labels_used"] == "human" and result["metrics"]["drop_rate"]["genel"] is None
+    assert result["metrics"]["drop_rate"]["uyumsuz"] == 1.0 and result["agreement"]["kappa"] == 0.0
