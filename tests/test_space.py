@@ -48,9 +48,34 @@ def test_gallery_is_the_seeded_warm_sample_and_the_guard_is_calibrated_on_all_wa
 
 def test_showcase_is_the_most_seen_warm_items_and_users_are_cut_to_it():
     state, showcase = build()
-    assert showcase == most_seen(INPUTS.histories, SPLIT.warm, 10) and state.showcase_size == 10
+    assert sorted(showcase) == sorted(most_seen(INPUTS.histories, SPLIT.warm, 10)) and state.showcase_size == 10
     assert len(state.users) == len(state.user_histories) == 15
     assert all(h and len(set(h)) == len(h) and set(h) <= set(range(10)) for h in state.user_histories)
+
+
+def test_showcase_rows_do_not_follow_popularity_and_histories_follow_the_rows():
+    state, showcase = build(sizes=replace(SIZES, users=80))
+    assert showcase != most_seen(INPUTS.histories, SPLIT.warm, 10) and showcase == build()[1]
+    named = sorted(tuple(sorted(showcase[r] for r in h)) for h in state.user_histories)
+    real = sorted(tuple(sorted(set(h) & set(showcase))) for h in INPUTS.histories if set(h) & set(showcase))
+    assert named == real
+
+
+def with_titles(changes: dict):
+    """INPUTS with other titles for the gallery positions in `changes`; also returns the gallery rows."""
+    rows = sample_gallery(SPLIT.warm_rows, 20, 0).tolist()
+    titles = {**INPUTS.titles_by_row, **{rows[pos]: title for pos, title in changes.items()}}
+    return replace(INPUTS, titles_by_row=titles), rows
+
+
+def test_gallery_videos_whose_hashtags_would_spell_out_a_warm_title_ship_none():
+    inputs, rows = with_titles({0: "# cat # secret clip", 1: "#Cat#SecretTwo", 2: "my own words # dog",
+                                3: "# Dog"})  # row 2's only hashtag is the whole title of row 3
+    state, _ = build(inputs)
+    assert state.gallery_tags[:4] == [(), (), (), ()]
+    assert all(len(t) >= 2 for t in state.gallery_tags[4:])
+    assert torch.equal(state.gallery_visual, INPUTS.feats["frames"][rows])  # repair pool: unchanged
+    assert torch.equal(state.guard.pool_text, INPUTS.feats["text"][rows])
 
 
 def test_user_embeddings_come_from_the_whole_warm_history():
@@ -172,11 +197,12 @@ def test_check_bundle_summarises_a_clean_bundle(bundle):
     (lambda out: (out / "README.md").write_text("see " + "x " * 20), "warm title"),
     (lambda out: (out / "covers" / "showcase_99.jpg").write_bytes(b"x"), "cover"),
     (lambda out: (out / "clip.mp4").write_bytes(b"x"), "unexpected"),
+    (lambda out: spoil_state(out, "gallery_tags", 0, ("Cat", "bigdog")), "spell out"),  # "# cat # Big Dog"
 ])
 def test_check_bundle_rejects_leaks(bundle, spoil, message):
     _, out = written(bundle)
     spoil(out)
-    titles = warm_titles() + ["x " * 20]
+    titles = warm_titles() + ["x " * 20, "# cat # Big Dog"]
     with pytest.raises(ValueError, match=message):
         check_bundle(out, titles, 15)
 

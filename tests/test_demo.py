@@ -250,12 +250,12 @@ def test_scope_note_shows_the_gallery_gap_numbers():
     assert "15376" in note and "2000" in note and "cold validation" in note
     assert "| clean | 0.0615 | 0.0621 | 0.0611 | -0.0010 (-1.6%) |" in note
     assert "| spam_rare | 0.0560 | 0.0580 | 0.0591 | +0.0011 (+1.9%) |" in note
-    assert "With the demo gallery the guard scores below no guard on: clean." in note
+    assert "With the demo gallery the guard scores below no guard on (point estimates): clean." in note
 
 
 def test_scope_note_says_when_the_gallery_guard_is_nowhere_below_no_guard():
     gap = {**GAP, "conditions": {"clean": {"no_guard": 0.05, "full": 0.06, "gallery": 0.055}}}
-    assert "scores below no guard on: none." in demo.scope_note(make_state(gallery_gap=gap))
+    assert "scores below no guard on (point estimates): none." in demo.scope_note(make_state(gallery_gap=gap))
 
 
 @pytest.mark.parametrize("gap", [None, {}, [], {"conditions": 3}, {"conditions": {"clean": {"full": 0.1}}},

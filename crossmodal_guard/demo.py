@@ -192,7 +192,8 @@ def _gap_note(gap) -> str:
         return "The gallery gap is not measured for this build."
     return "\n".join([head, "", "| condition | no guard | guard, all training videos | guard, demo gallery | "
                       "gallery minus all |", "|---|---|---|---|---|", *rows, "",
-                      f"With the demo gallery the guard scores below no guard on: {worse or 'none'}."])
+                      f"With the demo gallery the guard scores below no guard on (point estimates): "
+                      f"{worse or 'none'}."])
 
 
 def inspect(state: DemoState, encode_images, cover_path, source: str, key, video, image, title: str) -> tuple:

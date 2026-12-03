@@ -17,7 +17,7 @@ from .experiment import Inputs, Split
 from .gallery import GALLERY_SIZE, sample_gallery
 from .guard import Guard, GuardParams
 from .model import Recommender, user_matrix
-from .tags import parse_title
+from .tags import join_title, parse_title, tag_key
 
 SEED = 0
 
@@ -49,7 +49,8 @@ at the bottom of the app.
 Data: MicroLens-50k (Westlake University), **for academic research only**. This is a research project, not a
 redistribution of the dataset, and the dataset is not offered for download here. Included:
 
-- a gallery of about 2,000 training videos: CLIP visual and text embeddings and hashtags only;
+- a gallery of about 2,000 training videos: CLIP visual and text embeddings and hashtags only (no hashtags for a
+  video where they would spell out a training title);
 - covers of the 300 most watched training videos, shown in the before/after galleries;
 - 200 held-out (cold-test) videos as ready items: title, cover and CLIP frame embeddings;
 - 500 anonymous user embeddings, each with the showcase videos in that history, and the trained recommender.
@@ -63,6 +64,23 @@ MANAGED = (*FILES, *RESULTS, "covers", "crossmodal_guard", *LOCAL)  # all that a
 STATE_KEYS = {"guard", "model", "users", "user_histories", "showcase_size", "gallery_visual", "gallery_tags", "items"}
 
 
+def gallery_hashtags(titles: list[str], warm_titles: list[str]) -> list[tuple[str, ...]]:
+    """The hashtags shipped for each gallery title: none if they would give a warm title away, which is so for a title
+    without body text and for hashtags that together are some other warm title."""
+    spelled = _title_keys(warm_titles)
+    parsed = (parse_title(t) for t in titles)
+    return [p.tags if p.body and not _spells(p.tags, spelled) else () for p in parsed]
+
+
+def _title_keys(titles) -> set[str]:
+    return {tag_key(t) for t in titles if t.strip()}
+
+
+def _spells(tags, title_keys: set[str]) -> bool:
+    """Whether the hashtags, written as a title, are one of the titles (ignoring case and spacing)."""
+    return bool(tags) and tag_key(join_title("", tags)) in title_keys
+
+
 def most_seen(histories, warm: set, n: int) -> list[int]:
     """The `n` warm items with the most interactions (ties: lower id)."""
     counts = Counter(i for h in histories for i in h if i in warm)
@@ -72,7 +90,7 @@ def most_seen(histories, warm: set, n: int) -> list[int]:
 @torch.no_grad()
 def build_state(inputs: Inputs, split: Split, model: Recommender, params: GuardParams, template: str, ready_frames,
                 sizes: Sizes = Sizes()) -> tuple[DemoState, list[int]]:
-    """(demo state, item ids of the showcase rows). The guard is calibrated on all warm items and then searches the
+    """(demo state, item ids of the showcase rows, in shuffled order). The guard is calibrated on all warm items and then searches the
     gallery only. Ready items are drawn from the cold-test items of `split`; `ready_frames` maps their ids to
     {id: [F, d]} frame embeddings. Users are drawn among those who watched a showcase video; their embedding comes from
     their whole warm history, of which only the showcase part is kept."""
@@ -84,6 +102,7 @@ def build_state(inputs: Inputs, split: Split, model: Recommender, params: GuardP
                   cpu(pool.pool_text), inputs.text_cache, template)
 
     showcase = most_seen(inputs.histories, split.warm, sizes.showcase)
+    random.Random(SEED).shuffle(showcase)  # a row number, and so a cover name, must not tell a popularity rank
     row_of = {item: row for row, item in enumerate(showcase)}
     warm_histories = ([i for i in h if i in split.warm] for h in inputs.histories)
     eligible = [h for h in warm_histories if any(i in row_of for i in h)]
@@ -94,10 +113,11 @@ def build_state(inputs: Inputs, split: Split, model: Recommender, params: GuardP
     ready = random.Random(SEED).sample(sorted(split.test), sizes.items)
     frames = ready_frames(ready)
     items = {i: {"title": inputs.titles_by_row[inputs.id2row[i]], "frames": cpu(frames[i])} for i in ready}
+    titles_of = lambda rows: [inputs.titles_by_row[r] for r in rows.tolist()]
     state = DemoState(guard=small, model=model.cpu(), users=users,
                       user_histories=[list(dict.fromkeys(row_of[i] for i in h if i in row_of)) for h in chosen],
                       showcase_size=len(showcase), gallery_visual=small.pool_visual,
-                      gallery_tags=[parse_title(inputs.titles_by_row[r]).tags for r in gallery.tolist()], items=items)
+                      gallery_tags=gallery_hashtags(titles_of(gallery), titles_of(split.warm_rows)), items=items)
     return state, showcase
 
 
@@ -138,8 +158,9 @@ def write_bundle(state: DemoState, out, covers: dict[str, bytes], package, resul
 
 def check_bundle(out, warm_titles: list[str], max_covers: int) -> dict:
     """Read the written Space back and raise ValueError if it holds a file or a state entry it should not, more than
-    `max_covers` covers or other covers than the demo shows, or a warm title anywhere but among the ready items
-    (gallery hashtags that happen to equal a whole warm title are counted, not rejected). Returns a summary."""
+    `max_covers` covers or other covers than the demo shows, a warm title anywhere but among the ready items, or a
+    gallery video whose hashtags spell out a warm title (a single hashtag that equals a whole title written without
+    '#' is counted, not rejected). Returns a summary."""
     out = Path(out)
     files = [p for p in sorted(out.rglob("*")) if p.is_file()
              and not set(p.relative_to(out).parts) & {*LOCAL, ".git"}]
@@ -157,6 +178,10 @@ def check_bundle(out, warm_titles: list[str], max_covers: int) -> dict:
                          f"{len(covers - shown)} not shown by the demo, {len(shown - covers)} missing")
 
     warm = {t.strip() for t in warm_titles if t.strip()}
+    spelled = _title_keys(warm)
+    rebuilt = sum(_spells(tags, spelled) for tags in d["gallery_tags"])
+    if rebuilt:
+        raise ValueError(f"the hashtags of {rebuilt} gallery video(s) spell out a warm title")
     ready = [item["title"].strip() for item in d["items"].values()]
     rest = {k: v for k, v in d.items() if k not in ("items", "gallery_tags")}
     rest["items"] = [{k: v for k, v in item.items() if k != "title"} for item in d["items"].values()]
@@ -171,6 +196,8 @@ def check_bundle(out, warm_titles: list[str], max_covers: int) -> dict:
     return {"files": len(files), "bytes": sum(p.stat().st_size for p in files), "covers": len(covers),
             "items": len(d["items"]), "gallery": len(d["gallery_tags"]), "showcase": d["showcase_size"],
             "users": len(d["users"]), "verdict": (out / "verdict.json").is_file(),
+            "gallery_with_hashtags": sum(map(bool, d["gallery_tags"])),
+            "gallery_hashtags": sum(map(len, d["gallery_tags"])),
             "ready_titles_also_warm": sum(t in warm for t in ready),
             "gallery_tags_equal_to_a_warm_title": sum(tag.strip() in warm for tags in d["gallery_tags"]
                                                       for tag in tags)}

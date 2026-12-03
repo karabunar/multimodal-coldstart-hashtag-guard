@@ -34,6 +34,7 @@ pytest --cov=crossmodal_guard --cov-fail-under=80
 
 ## Data
 MicroLens (Westlake University) is used for academic research only and is not redistributed here. The demo bundle holds
-a 2,000-video gallery (embeddings and hashtags), 500 covers, 200 held-out videos as ready items with their titles,
+a 2,000-video gallery (embeddings and hashtags; none where they would spell out a training
+title), 500 covers, 200 held-out videos as ready items with their titles,
 anonymous user embeddings and the trained recommender; no training titles and no videos. Check the MicroLens terms of use
 before publishing it. Audio is not used.
