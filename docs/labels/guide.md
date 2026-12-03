@@ -54,8 +54,8 @@ anlamına göre karar verilir (ör. "Two Yuan" = 二次元, anime/çizgi film).
 - **`genel`**: İçerikten bağımsız, hemen her videoya konabilecek etiketler: etkileşim ve değerlendirme sözcükleri
   ("funny", "amazing", "hot", "recommend", "on the list"), **tüm platform kampanya, program ve bölüm etiketleri**
   ("summer attack", "I am the king of explosive" gibi; adı bir içerik türü çağrıştırsa bile, bkz. aşağıda) ve tek
-  başına içerik bilgisi taşımayan parçalar
-  ("the 2nd season of the" gibi yarım kalmış ifade). Video gerçekten komik olsa da "funny" `genel`dir.
+  başına içerik bilgisi taşımayan parçalar ("the 2nd season of the" gibi yarım kalmış ifade). Video gerçekten komik
+  olsa da "funny" `genel`dir.
 
 Sınır durumları:
 
@@ -64,7 +64,7 @@ Sınır durumları:
   "<platform> anime", "<platform> minigames", "homemade summer food" gibi kampanyalar, yaratıcı/teşvik programları,
   "original video", platform veya uygulama adları. Ödül ve marka kampanyaları (ör. bir ürün çekilişi) da `genel`dir.
   Bir oyunun kendi turnuvası, sürümü veya etkinliği platform kampanyası değildir; oyuna göre işaretlenir.
-- Geniş ama içerik adlandıran etiketler ("food", "game", "pets", "anime", "vlog", "star", "entertainment") `genel`
+- Geniş ama içerik adlandıran etiketler ("travel", "game", "pets", "anime", "vlog", "star", "entertainment") `genel`
   değildir; uyuma göre işaretlenir. Buna karşılık hemen her videoya uyan yaşam kaydı etiketleri ("my life record",
   "daily life" gibi) `genel`dir.
 - Etiketin bir kısmı videoyla eşleşiyor, kalan kısmı doğrulanamıyorsa (ör. doğru oyunun adı + bir alt tür ya da
@@ -85,8 +85,8 @@ duyarlılık `uyumsuz` (pozitif) ile `uyumlu` (negatif) üzerinden hesaplanır.
   sayılmaz, yalnız insan alt kümesi betimsel verilir.
 - Yalnız 5 kare ve başlık görülür; ses ve videonun geri kalanı görülmez.
 - Etiketleme sırasında hiçbir skor görülmedi: `label_sample.py` CLIP'i veya guard katmanını yüklemez.
-- Yukarıdaki "Sınır durumları" kuralları, yapay zekâ etiketlemeyi yaptıktan sonra kendi kararlarından yazıldı (insan
-  etiketi henüz yokken). Bu yüzden kappa kısmen insanın yapay zekânın yazdığı bir kılavuza ne kadar uyduğunu da ölçer.
+- Yukarıdaki "Sınır durumları" kurallarının bir kısmı, yapay zekâ etiketlemeyi yaptıktan sonra kendi kararlarına
+  dayanarak eklendi veya netleştirildi (insan etiketi henüz yokken). Bu yüzden kappa kısmen insanın yapay zekânın yazdığı bir kılavuza ne kadar uyduğunu da ölçer.
 - Bu kurallardan biri (içerik türü adlandıran platform programlarının türe göre işaretlenmesi) ilk tanımdan sapıyordu;
   bağımsız bir yapay zekâ denetiminden sonra spec'e uyacak biçimde değiştirildi ve etkilenen yapay zekâ işaretleri
   `genel` yapıldı.

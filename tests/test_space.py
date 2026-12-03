@@ -53,9 +53,9 @@ def test_showcase_is_the_most_seen_warm_items_and_users_are_cut_to_it():
     assert all(h and len(set(h)) == len(h) and set(h) <= set(range(10)) for h in state.user_histories)
 
 
-def test_showcase_rows_do_not_follow_popularity_and_histories_follow_the_rows():
+def test_showcase_rows_are_in_item_id_order_and_histories_follow_the_rows():
     state, showcase = build(sizes=replace(SIZES, users=80))
-    assert showcase != most_seen(INPUTS.histories, SPLIT.warm, 10) and showcase == build()[1]
+    assert showcase == sorted(most_seen(INPUTS.histories, SPLIT.warm, 10))
     named = sorted(tuple(sorted(showcase[r] for r in h)) for h in state.user_histories)
     real = sorted(tuple(sorted(set(h) & set(showcase))) for h in INPUTS.histories if set(h) & set(showcase))
     assert named == real
@@ -76,6 +76,13 @@ def test_gallery_videos_whose_hashtags_would_spell_out_a_warm_title_ship_none():
     assert all(len(t) >= 2 for t in state.gallery_tags[4:])
     assert torch.equal(state.gallery_visual, INPUTS.feats["frames"][rows])  # repair pool: unchanged
     assert torch.equal(state.guard.pool_text, INPUTS.feats["text"][rows])
+
+
+@pytest.mark.parametrize("body", ["...", "!? _ -"])
+def test_gallery_titles_without_letters_or_digits_in_the_body_ship_no_hashtags(body):
+    inputs, _ = with_titles({0: f"{body} # cat # dog", 1: "7 # cat # dog", 2: "猫 # cat # dog"})
+    state, _ = build(inputs)
+    assert state.gallery_tags[:3] == [(), ("cat", "dog"), ("cat", "dog")]
 
 
 def test_user_embeddings_come_from_the_whole_warm_history():

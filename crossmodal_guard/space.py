@@ -66,10 +66,10 @@ STATE_KEYS = {"guard", "model", "users", "user_histories", "showcase_size", "gal
 
 def gallery_hashtags(titles: list[str], warm_titles: list[str]) -> list[tuple[str, ...]]:
     """The hashtags shipped for each gallery title: none if they would give a warm title away, which is so for a title
-    without body text and for hashtags that together are some other warm title."""
+    whose body text has no letters or digits and for hashtags that together are some other warm title."""
     spelled = _title_keys(warm_titles)
     parsed = (parse_title(t) for t in titles)
-    return [p.tags if p.body and not _spells(p.tags, spelled) else () for p in parsed]
+    return [p.tags if any(map(str.isalnum, p.body)) and not _spells(p.tags, spelled) else () for p in parsed]
 
 
 def _title_keys(titles) -> set[str]:
@@ -90,10 +90,10 @@ def most_seen(histories, warm: set, n: int) -> list[int]:
 @torch.no_grad()
 def build_state(inputs: Inputs, split: Split, model: Recommender, params: GuardParams, template: str, ready_frames,
                 sizes: Sizes = Sizes()) -> tuple[DemoState, list[int]]:
-    """(demo state, item ids of the showcase rows, in shuffled order). The guard is calibrated on all warm items and then searches the
-    gallery only. Ready items are drawn from the cold-test items of `split`; `ready_frames` maps their ids to
-    {id: [F, d]} frame embeddings. Users are drawn among those who watched a showcase video; their embedding comes from
-    their whole warm history, of which only the showcase part is kept."""
+    """(demo state, item ids of the showcase rows, in id order). The guard is calibrated on all warm items and then
+    searches the gallery only. Ready items are drawn from the cold-test items of `split`; `ready_frames` maps their ids
+    to {id: [F, d]} frame embeddings. Users are drawn among those who watched a showcase video; their embedding comes
+    from their whole warm history, of which only the showcase part is kept."""
     guard = Guard.calibrate(params, inputs.feats, split.warm_rows, inputs.titles_by_row, inputs.text_cache, template)
     gallery = sample_gallery(split.warm_rows, sizes.gallery)
     pool = guard.with_pool(inputs.feats, gallery)
@@ -101,8 +101,8 @@ def build_state(inputs: Inputs, split: Split, model: Recommender, params: GuardP
     small = Guard(params, cpu(pool.mu), pool.tag_tau, pool.title_tau, torch.empty(0), cpu(pool.pool_visual),
                   cpu(pool.pool_text), inputs.text_cache, template)
 
-    showcase = most_seen(inputs.histories, split.warm, sizes.showcase)
-    random.Random(SEED).shuffle(showcase)  # a row number, and so a cover name, must not tell a popularity rank
+    # by id: a row number, and so a cover name, must not tell a popularity rank (a seeded shuffle could be undone)
+    showcase = sorted(most_seen(inputs.histories, split.warm, sizes.showcase))
     row_of = {item: row for row, item in enumerate(showcase)}
     warm_histories = ([i for i in h if i in split.warm] for h in inputs.histories)
     eligible = [h for h in warm_histories if any(i in row_of for i in h)]
