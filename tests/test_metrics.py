@@ -3,7 +3,7 @@ import math
 import numpy as np
 import torch
 
-from crossmodal_guard.evaluation.metrics import auroc, bootstrap_ci, paired_bootstrap, rank_metrics
+from crossmodal_guard.evaluation import auroc, bootstrap_ci, paired_bootstrap, rank_metrics
 
 
 def test_rank_metrics_hand_computed():

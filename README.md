@@ -6,8 +6,8 @@ a CLIP-alignment conflict defense, controls, and a Gradio demo.
 ```bash
 pip install -r requirements.txt
 python scripts/extract_features.py [--frames DIR]   # CLIP features -> cache/
-python scripts/run_experiments.py                   # results/*.csv, verdict.json
-python scripts/make_report.py                       # results/report.md
+python scripts/run_experiments.py --config configs/final.yaml   # -> results/final/*.csv, verdict.json
+python scripts/make_report.py results/final                    # -> results/final/report.md
 python scripts/build_space.py                       # space/ for Hugging Face
 pytest --cov=crossmodal_guard --cov-fail-under=80
 ```

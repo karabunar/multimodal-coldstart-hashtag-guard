@@ -1,4 +1,4 @@
-from crossmodal_guard.data.loaders import build_index, load_pairs, load_titles, load_views
+from crossmodal_guard.data import build_index, load_pairs, load_titles, load_views
 
 
 def test_load_pairs(tmp_path):

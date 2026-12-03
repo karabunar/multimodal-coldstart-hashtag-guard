@@ -1,8 +1,74 @@
+import csv
 import json
 import os
+import random
 
 import torch
 import torch.nn.functional as F
+
+
+def load_pairs(path: str) -> list[list[int]]:
+    """One list of item ids per user, in file order (time order within a user)."""
+    out = []
+    with open(path) as f:
+        for line in f:
+            line = line.rstrip("\n")
+            if not line:
+                continue
+            _, _, items = line.partition("\t")
+            out.append([int(x) for x in items.split()])
+    return out
+
+
+def load_titles(path: str) -> dict[int, str]:
+    with open(path, newline="") as f:
+        rows = csv.reader(f)
+        next(rows)
+        return {int(r[0]): r[1] for r in rows}
+
+
+def load_views(path: str) -> dict[int, tuple[int, int]]:
+    out = {}
+    with open(path) as f:
+        for line in f:
+            parts = line.split()
+            if len(parts) == 3:
+                out[int(parts[0])] = (int(parts[1]), int(parts[2]))
+    return out
+
+
+def build_index(titles: dict) -> tuple[list[int], dict[int, int]]:
+    ids = sorted(titles)
+    return ids, {i: r for r, i in enumerate(ids)}
+
+
+def split_items(ids, cold_frac=0.2, seed=0):
+    """Return (warm, cold_val, cold_test); the cold half is split evenly."""
+    ids = sorted(ids)
+    random.Random(seed).shuffle(ids)
+    half = int(len(ids) * cold_frac / 2)
+    return set(ids[2 * half:]), set(ids[:half]), set(ids[half:2 * half])
+
+
+def train_examples(histories, warm):
+    """(history, positive) pairs: every prefix of a user's warm items predicts the next one."""
+    out = []
+    for h in histories:
+        w = [i for i in h if i in warm]
+        out += [(w[:k], w[k]) for k in range(1, len(w))]
+    return out
+
+
+def eval_examples(histories, warm, cold):
+    """(warm history, cold targets) per user; users missing either side are skipped."""
+    out = []
+    for h in histories:
+        w = [i for i in h if i in warm]
+        t = {i for i in h if i in cold}
+        if w and t:
+            out.append((w, t))
+    return out
+
 
 CLIP_NAME = "openai/clip-vit-base-patch32"
 

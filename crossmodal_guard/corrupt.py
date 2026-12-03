@@ -1,5 +1,5 @@
-import re
 from collections import Counter
+import re
 
 import torch
 import torch.nn.functional as F

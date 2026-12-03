@@ -13,8 +13,7 @@ from PIL import Image
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from crossmodal_guard.config import load_config
-from crossmodal_guard.data.features import clip_encoders, encode_in_batches, pool_frames, save_feats
-from crossmodal_guard.data.loaders import build_index, load_titles
+from crossmodal_guard.data import clip_encoders, encode_in_batches, pool_frames, save_feats, build_index, load_titles
 
 
 def cover_images(zf, ids, bs):
@@ -25,14 +24,14 @@ def cover_images(zf, ids, bs):
 
 
 def frame_paths(frames_dir, ids):
-    """item id -> sorted frame files. ADAPT to the real archive layout (see plan Task 4 step 4)."""
+    """item id -> sorted frame files; archive layout is flat: <id>-<n>.jpg."""
     root = Path(frames_dir)
-    return {i: sorted(p for p in (root / str(i)).glob("*") if p.suffix.lower() in {".jpg", ".png"}) for i in ids}
+    return {i: sorted(root.glob(f"{i}-*.jpg"), key=lambda p: int(p.stem.rsplit("-", 1)[1])) for i in ids}
 
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--config", default="configs/default.yaml")
+    ap.add_argument("--config", default="configs/final.yaml")
     ap.add_argument("--frames")
     a = ap.parse_args()
     cfg = load_config(a.config)

@@ -1,7 +1,7 @@
 import torch
 
-from crossmodal_guard.models.recommender import Recommender
-from crossmodal_guard.models.train import rank_scores, train
+from crossmodal_guard.model import Recommender
+from crossmodal_guard.model import rank_scores, train
 
 CFG = {"epochs": 15, "lr": 0.01, "batch_size": 32}
 

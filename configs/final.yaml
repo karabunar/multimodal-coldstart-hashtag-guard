@@ -1,4 +1,4 @@
-paths: {raw: data, cache: cache, results: results}
+paths: {raw: data, cache: cache, results: results/final}
 seed: 0
 cold_frac: 0.2
 modalities: [text, cover, frames]
@@ -13,3 +13,6 @@ temp: 0.01
 policy: soft
 bootstrap_n: 1000
 train_seeds: [0, 1, 2]
+hub_norm: true
+hard_tau_pct: 40.0
+hard_k: 10

@@ -1,4 +1,4 @@
-from crossmodal_guard.data.split import eval_examples, split_items, train_examples
+from crossmodal_guard.data import eval_examples, split_items, train_examples
 
 
 def test_split_disjoint_cover_and_deterministic():
