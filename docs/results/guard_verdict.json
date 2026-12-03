@@ -1,0 +1,758 @@
+{
+  "combined": {
+    "c1": false,
+    "c2": false,
+    "c3": false,
+    "c4": true,
+    "c5": true,
+    "c6": false,
+    "c7": false
+  },
+  "splits": {
+    "1": {
+      "c1": false,
+      "c2": true,
+      "c3": false,
+      "c4": true,
+      "c5": true,
+      "c6": false,
+      "c7": true
+    },
+    "2": {
+      "c1": false,
+      "c2": false,
+      "c3": false,
+      "c4": true,
+      "c5": true,
+      "c6": false,
+      "c7": false
+    }
+  },
+  "details": {
+    "1": {
+      "c1": [
+        {
+          "comparison": "R1 guard - R1 no_guard",
+          "cond": "clean",
+          "rho": 0.0,
+          "metric": "ndcg",
+          "mean_diff": -0.007098347215102668,
+          "lo": -0.00837147863537557,
+          "hi": -0.0058382301481898925,
+          "threshold": -0.0013572154734798913,
+          "passes": false,
+          "counts": true
+        }
+      ],
+      "c2": [
+        {
+          "comparison": "R1 guard - R1 hard_repair",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0034054293729597787,
+          "lo": 0.00223343117069257,
+          "hi": 0.004643062487315088,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 random_tags",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0038894007922613727,
+          "lo": 0.0029769162548400918,
+          "hi": 0.004896146113797418,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 shuffled",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0017012823771747603,
+          "lo": 0.0006270261660667323,
+          "hi": 0.0028661097070785363,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 hard_repair_old",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0010141086703929576,
+          "lo": 0.000363969602602423,
+          "hi": 0.0016778557201100695,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": false
+        }
+      ],
+      "c3": [
+        {
+          "comparison": "R1 guard - R1 hard_repair",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.00027529090481551513,
+          "lo": -0.0007676023108363254,
+          "hi": 0.0013115021698331525,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 drop_all_tags",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.005727741314771147,
+          "lo": 0.004431553028989469,
+          "hi": 0.0069645332721733405,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 random_tags",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0017720404591278166,
+          "lo": 0.0008099595275989469,
+          "hi": 0.002682120984270404,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 shuffled",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0036542645825347604,
+          "lo": 0.0026706411762391887,
+          "hi": 0.004641621116312037,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 blocklist",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0037801306155016597,
+          "lo": 0.0025907178835817292,
+          "hi": 0.004959742454266376,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": false
+        },
+        {
+          "comparison": "R1 guard - R1 hard_repair_old",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 2.1647446257909337e-06,
+          "lo": -0.0006130993404377987,
+          "hi": 0.0005732155227877416,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        }
+      ],
+      "c4": [
+        {
+          "comparison": "R1 guard - R1 no_guard",
+          "cond": "clickbait",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.005712098594972323,
+          "lo": 0.004628569659112969,
+          "hi": 0.006827255968914808,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 no_guard",
+          "cond": "random_swap",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.006857218649450184,
+          "lo": 0.005696124441661901,
+          "hi": 0.008074072411088906,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        }
+      ],
+      "c5": [
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "spam_popular",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": -0.04042615408608858,
+          "lo": -0.041106665237055515,
+          "hi": -0.03975548775733,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        },
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "spam_rare",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": -0.02478035974215013,
+          "lo": -0.025272389660012478,
+          "hi": -0.02436231220108131,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        },
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "clickbait",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": 0.17345147119983367,
+          "lo": 0.1708481655489707,
+          "hi": 0.1760849611405698,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": false
+        },
+        {
+          "comparison": "R1 no_guard share - R1 guard share",
+          "cond": "clickbait",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": 0.14851580370139322,
+          "lo": 0.14619679572156374,
+          "hi": 0.1507826633655646,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "random_swap",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": -0.040879730713246,
+          "lo": -0.04143276278852153,
+          "hi": -0.04039023510605116,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        }
+      ],
+      "c6": [
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.004084287817754174,
+          "lo": -0.00547187824036582,
+          "hi": -0.0026087544046084414,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.0043972652490031515,
+          "lo": -0.005770534835128148,
+          "hi": -0.003007027769836846,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "clickbait",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0048714990238168535,
+          "lo": 0.0038151910383216543,
+          "hi": 0.00587306056438575,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "random_swap",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0062613268571739,
+          "lo": 0.004877111617935534,
+          "hi": 0.007599756280054866,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        }
+      ],
+      "c7": [
+        {
+          "comparison": "R1 guard - frames no_guard",
+          "cond": "mean(clean, spam_popular, spam_rare, clickbait, random_swap)",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0014917601171274067,
+          "lo": 7.790593925698345e-05,
+          "hi": 0.0029367327492775706,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 drop_all_tags",
+          "cond": "mean(clean, spam_popular, spam_rare, clickbait, random_swap)",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.00865320798312053,
+          "lo": 0.007571311104283166,
+          "hi": 0.009714639002571116,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        }
+      ]
+    },
+    "2": {
+      "c1": [
+        {
+          "comparison": "R1 guard - R1 no_guard",
+          "cond": "clean",
+          "rho": 0.0,
+          "metric": "ndcg",
+          "mean_diff": -0.010033953369723502,
+          "lo": -0.011246049467808944,
+          "hi": -0.008858539219951068,
+          "threshold": -0.001405123154484737,
+          "passes": false,
+          "counts": true
+        }
+      ],
+      "c2": [
+        {
+          "comparison": "R1 guard - R1 hard_repair",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.0025161041282102023,
+          "lo": -0.00377140222803564,
+          "hi": -0.0012674414824261327,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 random_tags",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.00027988551080894436,
+          "lo": -0.000686984665470124,
+          "hi": 0.001360638163174325,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 shuffled",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.001108522683150491,
+          "lo": -0.002179223244747172,
+          "hi": 1.7494829698571002e-05,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 hard_repair_old",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.00043823270758589123,
+          "lo": -0.0011092264848202552,
+          "hi": 0.00021608701768750804,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        }
+      ],
+      "c3": [
+        {
+          "comparison": "R1 guard - R1 hard_repair",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.0017725518442091195,
+          "lo": -0.002854047988337115,
+          "hi": -0.0006673755035037734,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 drop_all_tags",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0055378713685912085,
+          "lo": 0.004403087671607562,
+          "hi": 0.006735074407462894,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 random_tags",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0008183805295095812,
+          "lo": -6.620932644281937e-05,
+          "hi": 0.001822627911635351,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 shuffled",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.0025728657455994838,
+          "lo": -0.00370166730824413,
+          "hi": -0.0013776248120468343,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 blocklist",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0008507331393886583,
+          "lo": -0.0001937703068694365,
+          "hi": 0.001967722700030657,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        },
+        {
+          "comparison": "R1 guard - R1 hard_repair_old",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.00036463053243638714,
+          "lo": -0.0010639918243937833,
+          "hi": 0.0003618300097501629,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        }
+      ],
+      "c4": [
+        {
+          "comparison": "R1 guard - R1 no_guard",
+          "cond": "clickbait",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.0026033953491017585,
+          "lo": 0.0014510932804504997,
+          "hi": 0.0036694636499754996,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 no_guard",
+          "cond": "random_swap",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.006475145317242808,
+          "lo": 0.005203346052767522,
+          "hi": 0.007777467768283744,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        }
+      ],
+      "c5": [
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "spam_popular",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": -0.048268415527116644,
+          "lo": -0.04893028478783771,
+          "hi": -0.047619054738268954,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        },
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "spam_rare",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": -0.03740780608380177,
+          "lo": -0.03792422490664328,
+          "hi": -0.03687356310382862,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        },
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "clickbait",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": 0.11874709298462438,
+          "lo": 0.11664493880317346,
+          "hi": 0.1208123031535303,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": false
+        },
+        {
+          "comparison": "R1 no_guard share - R1 guard share",
+          "cond": "clickbait",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": 0.07663025422264748,
+          "lo": 0.07485935029036932,
+          "hi": 0.07832620699278396,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R1 no_guard share - R1 no_guard share_clean",
+          "cond": "random_swap",
+          "rho": 0.1,
+          "metric": "share",
+          "mean_diff": -0.053798721577695385,
+          "lo": -0.05429749897008598,
+          "hi": -0.05331291777963827,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": false
+        }
+      ],
+      "c6": [
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "spam_popular",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.007797221931632264,
+          "lo": -0.0093168562469627,
+          "hi": -0.006277162885671458,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "spam_rare",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -0.011057814733834652,
+          "lo": -0.012415704176574907,
+          "hi": -0.009587648775731443,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "clickbait",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.005646609804252909,
+          "lo": 0.0046260695196678305,
+          "hi": 0.006723040075314729,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        },
+        {
+          "comparison": "R2 guard - R2 no_guard",
+          "cond": "random_swap",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.004836190896556545,
+          "lo": 0.003446026477477434,
+          "hi": 0.006228495922250878,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        }
+      ],
+      "c7": [
+        {
+          "comparison": "R1 guard - frames no_guard",
+          "cond": "mean(clean, spam_popular, spam_rare, clickbait, random_swap)",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": -3.534636943092279e-05,
+          "lo": -0.0015579365904331466,
+          "hi": 0.0014130797220587288,
+          "threshold": 0.0,
+          "passes": false,
+          "counts": true
+        },
+        {
+          "comparison": "R1 guard - R1 drop_all_tags",
+          "cond": "mean(clean, spam_popular, spam_rare, clickbait, random_swap)",
+          "rho": 0.5,
+          "metric": "ndcg",
+          "mean_diff": 0.00891162537414903,
+          "lo": 0.007915417564806553,
+          "hi": 0.00993990800428133,
+          "threshold": 0.0,
+          "passes": true,
+          "counts": true
+        }
+      ]
+    }
+  },
+  "run": {
+    "dry_run": false,
+    "pool": "test",
+    "splits": [
+      1,
+      2
+    ],
+    "train_seeds": [
+      0,
+      1,
+      2
+    ],
+    "corruption_seeds": {
+      "0": 0,
+      "1": 1,
+      "2": 2
+    },
+    "epochs": 10,
+    "conditions": [
+      "clean",
+      "spam_popular",
+      "spam_rare",
+      "clickbait",
+      "random_swap",
+      "drop_text",
+      "drop_visual"
+    ],
+    "rhos": [
+      0.5,
+      0.1
+    ],
+    "variants": [
+      "no_guard",
+      "hard_repair",
+      "drop_all_tags",
+      "blocklist",
+      "random_tags",
+      "shuffled",
+      "guard",
+      "guard_tags_only",
+      "hard_repair_old"
+    ],
+    "recs": [
+      "R1",
+      "R2",
+      "frames",
+      "text",
+      "cover"
+    ],
+    "n_boot": 1000,
+    "frozen": {
+      "guard": {
+        "tag_pct": 30,
+        "title_pct": 40,
+        "fallback": "repair",
+        "k": 10
+      },
+      "hard": {
+        "pct": 1,
+        "k": 5
+      },
+      "hard_old": {
+        "pct": 40,
+        "k": 10
+      },
+      "template": "{}",
+      "feasible": {
+        "guard": true,
+        "hard": true
+      }
+    },
+    "code": {
+      "commit": "f0417882c156c6068217f21a04e40fc894accac9",
+      "dirty": []
+    },
+    "attempts": [
+      {
+        "started": "2026-12-03T16:19:45",
+        "commit": "f0417882c156c6068217f21a04e40fc894accac9",
+        "dirty": [],
+        "resume": false
+      }
+    ],
+    "n_users": {
+      "1": 25648,
+      "2": 25083
+    },
+    "n_items": {
+      "1": 1922,
+      "2": 1922
+    },
+    "timings": {
+      "splits": {
+        "1": {
+          "train_s": {
+            "0": 582.533584356308,
+            "1": 593.9382765293121,
+            "2": 592.3747296333313
+          },
+          "evaluate_s": 1477.492886543274
+        },
+        "2": {
+          "train_s": {
+            "0": 631.3237435817719,
+            "1": 637.9120960235596,
+            "2": 629.7044198513031
+          },
+          "evaluate_s": 1420.3566689491272
+        }
+      },
+      "profile_s": 2.886615037918091,
+      "report_s": 11.816761255264282
+    },
+    "deviations": "docs/guard_deviations.md",
+    "started": "2026-12-03T16:19:45",
+    "finished": "2026-12-03T18:09:29"
+  }
+}

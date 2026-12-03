@@ -12,14 +12,25 @@ pip install -r requirements.txt
 python scripts/extract_features.py --config configs/guard.yaml --frames data/frames_raw/MicroLens-50k_frames_interval_1_number_5   # CLIP features -> cache/
 python scripts/check_tag_auroc.py --config configs/guard.yaml   # gate -> results/guard/tag_gate.json
 python scripts/tune_guard.py --config configs/guard.yaml        # split 0 cold-val -> models, grids, configs/guard_frozen.yaml
-python scripts/confirm_guard.py --config configs/guard.yaml     # splits 1 and 2, run once -> results/guard/confirm/ (not in the repository yet)
+python scripts/confirm_guard.py --config configs/guard.yaml     # splits 1 and 2, run once -> results/guard/confirm/
 python scripts/gallery_gap.py --config configs/guard.yaml       # split 0 cold-val -> results/guard/gallery_gap.json
 python scripts/build_space.py --config configs/guard.yaml       # -> space/ (uploads nothing)
 cd space && CUDA_VISIBLE_DEVICES="" python app.py               # run the demo locally (needs ffmpeg)
 ```
 
-`build_space.py` copies the confirmation verdict into the demo if it exists; without it the demo says that results are
-pending.
+`build_space.py` copies the confirmation verdict (and the exposure table `visibility.csv`) into the demo if it exists;
+without it the demo says that results are pending.
+
+**Results.** The pre-registered one-shot confirmation has been run (2026-12-03). Of the seven criteria only C4 and C5
+are met on both splits, as required; C1, C2, C3, C6 and C7 are not (C2 and C7 hold on split 1 only). `results/` is not
+in the repository (gitignored); the verdict is archived as
+`docs/results/guard_verdict.json` and the results, negative ones included, are summarised in
+`docs/results/guard_results.md`. Deviations from the protocol: `docs/guard_deviations.md`.
+
+**Do not rerun `tune_guard.py` or `confirm_guard.py`.** Both belong to a run that is done. `tune_guard.py` overwrites
+`configs/guard_frozen.yaml` and the split-0 models in `results/guard/models/` (which `gallery_gap.py` and
+`build_space.py` read); `confirm_guard.py` refuses while `results/guard/confirm/verdict.json` exists and must not be
+made to run again. The commands above document how the results were produced.
 
 ## Earlier experiments (alignment defense)
 ```bash

@@ -1,6 +1,6 @@
 /data/
 cache/
-results/
+/results/
 space/
 __pycache__/
 .coverage
