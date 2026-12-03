@@ -1,0 +1,17 @@
+# Written by scripts/tune_guard.py from the cold-validation items of split 0 (R1, mean of training seeds [0, 1, 2]).
+# Frozen before the confirmation splits: do not edit by hand.
+guard:
+  tag_pct: 30
+  title_pct: 40
+  fallback: repair
+  k: 10
+hard:
+  pct: 1
+  k: 5
+hard_old:
+  pct: 40
+  k: 10
+template: '{}'
+feasible:
+  guard: true
+  hard: true
