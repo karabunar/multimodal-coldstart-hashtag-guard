@@ -155,8 +155,9 @@ Gözlemler (post hoc, neden kanıtlanmadı):
   seçilen `title_pct` 40 ızgaranın kenarındadır.
 - Temiz veride onarılan öğeler (öğelerin %37-40'ı) guard altında top-20 yerlerinden daha büyük pay alıyor (no_guard →
   guard): split 0 val'de seed 0, 1, 2 için %46→63, %43→60, %39→51; split 1 val'de %42→57, %38→61, %38→52.
-- Üç split'te de val, testten daha az zarar gördü. Kodda val ile test arasında bir asimetri bulunmadı; hangisinin daha
-  az zarar göreceği yazı tura olsaydı üçünde de val'in çıkma olasılığı 1/8 olurdu, yani şans makul bir açıklamadır.
+- Guard için üç split'te de val, testten daha az zarar gördü. Kodda val ile test arasında bir asimetri bulunmadı; guard
+  için hangisinin daha az zarar göreceği yazı tura olsaydı üçünde de val'in çıkma olasılığı 1/8 olurdu, yani şans makul
+  bir açıklamadır.
 
 ## 7. Olumsuz bulgular
 
@@ -164,6 +165,8 @@ Gözlemler (post hoc, neden kanıtlanmadı):
   havuzunda görülen +%1.0 doğrulama split'lerine taşınmadı.
 - Hashtag spam'inde guard önceden belirlenen rakipleri iki split'te birden yenemedi (C2, C3). Split 2'de spam_popular'da
   ve spam_rare'de tam başlık onarımının (hard_repair) altında kaldı.
+- Split 2'de R1'de guard, hashtag spam'inde hiçbir şey yapmamaktan (no_guard) anlamlı biçimde kötüdür: spam_popular
+  −0.0024 [−0.0037, −0.0011] (yaklaşık −%4.0), spam_rare −0.0015 [−0.0027, −0.0004] (yaklaşık −%2.6).
 - İkinci öneri modelinde (R2) guard, hashtag spam'inde no_guard'dan kötüdür (C6).
 - Split 2'de guard, metni hiç kullanmayan frames-only modelden ayırt edilemedi (C7).
 - C5 yalnız clickbait'e dayanıyor. spam_popular, spam_rare ve random_swap'ta guard, saldırılan öğelerin top-20 payını
