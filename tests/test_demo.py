@@ -1,5 +1,6 @@
 import json
 import os
+import runpy
 import shutil
 from dataclasses import replace
 
@@ -12,6 +13,7 @@ from crossmodal_guard.demo import DemoState, analyze, audience, build_ui, load_s
 from crossmodal_guard.guard import Guard, GuardParams, TextCache
 from crossmodal_guard.model import Recommender, user_matrix
 from crossmodal_guard.recommenders import GatedFusion
+from crossmodal_guard.space import APP
 from tests.fakes import DIM, basis, encode
 
 NAMES = ("cat", "dog", "car", "food")
@@ -513,6 +515,66 @@ def test_main_loads_the_space_directory_and_encodes_lazily(tmp_path, monkeypatch
     assert seen["launch"]["allowed_paths"] == [str(tmp_path / "covers")]
     assert seen["launch"]["max_file_size"] == demo.MAX_UPLOAD == "50mb"
     assert seen["state"].guard.text_cache.max_size == demo.TEXT_CACHE_SIZE
+
+
+def stub_launch(monkeypatch) -> dict:
+    """Let demo.main run without CLIP or a server; returns what it launched with (empty if it did not launch)."""
+    import gradio as gr
+    seen = {}
+    monkeypatch.setattr(demo, "build_ui", lambda *args: gr.Blocks())
+    monkeypatch.setattr(gr.Blocks, "launch", lambda self, **kw: seen.update(kw, upload_folder=self.GRADIO_CACHE))
+    monkeypatch.delenv("GRADIO_TEMP_DIR", raising=False)  # restored after the test
+    return seen
+
+
+def kept_file(uploads):
+    uploads.mkdir(parents=True)
+    (uploads / "keep.txt").write_text("x")
+    return uploads / "keep.txt"
+
+
+@pytest.mark.parametrize("link", [".gradio", ".gradio/uploads"])
+@pytest.mark.parametrize("target", ["outside", "space/inside"])
+def test_main_neither_deletes_nor_uploads_through_a_symlink(tmp_path, monkeypatch, link, target):
+    space, target = tmp_path / "space", tmp_path / target
+    space.mkdir()
+    save_state(STATE, space / "state.pt")
+    kept = kept_file(target / "uploads" if link == ".gradio" else target)
+    (space / link).parent.mkdir(exist_ok=True)
+    (space / link).symlink_to(target, target_is_directory=True)
+    seen = stub_launch(monkeypatch)
+    with pytest.raises(ValueError, match="symlink"):
+        demo.main(str(space))
+    assert kept.read_text() == "x" and list(kept.parent.iterdir()) == [kept]
+    assert seen == {} and "GRADIO_TEMP_DIR" not in os.environ
+
+
+@pytest.mark.parametrize("state", [None, b"not a state"])
+def test_main_deletes_nothing_if_the_state_does_not_load(tmp_path, monkeypatch, state):
+    if state is not None:
+        (tmp_path / "state.pt").write_bytes(state)
+    kept = kept_file(tmp_path / ".gradio" / "uploads")
+    seen = stub_launch(monkeypatch)
+    with pytest.raises(Exception):
+        demo.main(str(tmp_path))
+    assert kept.read_text() == "x" and seen == {}
+
+
+def test_space_app_started_from_another_directory_uses_its_own_upload_folder(tmp_path, monkeypatch):
+    space, other = tmp_path / "space", tmp_path / "other"
+    space.mkdir()
+    save_state(STATE, space / "state.pt")
+    (space / "app.py").write_text(APP)
+    kept = kept_file(other / ".gradio" / "uploads")
+    old = kept_file(space / ".gradio" / "uploads")
+    seen = stub_launch(monkeypatch)
+    monkeypatch.chdir(other)
+    runpy.run_path("../space/app.py", run_name="__main__")
+    uploads = str((space / ".gradio" / "uploads").resolve())
+    assert kept.read_text() == "x" and not old.exists()
+    assert os.environ["GRADIO_TEMP_DIR"] == seen["upload_folder"] == uploads
+    assert seen["allowed_paths"] == [str(space.resolve() / "covers")]
+    assert seen["max_file_size"] == demo.MAX_UPLOAD
 
 
 def test_ui_deletes_uploaded_files_on_a_schedule_and_at_restart(tmp_path):

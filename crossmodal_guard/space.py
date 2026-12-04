@@ -30,7 +30,8 @@ class Sizes:
     users: int = 500
 
 
-APP = "from crossmodal_guard.demo import main\n\nmain()\n"
+APP = ("from pathlib import Path\n\nfrom crossmodal_guard.demo import main\n\n"
+       "main(Path(__file__).resolve().parent)  # this file's directory, wherever the app is started from\n")
 REQUIREMENTS = ("torch\ntransformers\nhuggingface-hub<1.0\ngradio<6\nscikit-learn\npsutil\npandas\npyyaml\nnumpy\n"
                 "pillow\n")
 PACKAGES = "ffmpeg\n"

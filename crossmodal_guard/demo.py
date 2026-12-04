@@ -459,17 +459,27 @@ def _read_csv(path: Path) -> list[dict] | None:
         return None
 
 
-def main(space_dir="."):
-    """Entry point of the Space's app.py: state.pt, optional verdict.json, gallery_gap.json and visibility.csv, and
-    covers/{item,showcase}_<key>.jpg in `space_dir`; CLIP is loaded on CPU at the first request that needs it.
-    Uploads are limited to MAX_UPLOAD each and kept in UPLOADS under `space_dir`, which is emptied at every launch
-    (a killed server never gets to delete its uploads) and, while the server runs, as DELETE_CACHE says."""
+def empty_uploads(space_dir) -> Path:
+    """Make UPLOADS under `space_dir` an empty folder and return its resolved path. ValueError, with nothing deleted,
+    if .gradio or the upload folder is a symlink: it would be emptied, and uploads written, somewhere else."""
     uploads = Path(space_dir) / UPLOADS
-    shutil.rmtree(uploads, ignore_errors=True)  # refuses a symlink: nothing outside the folder is deleted
-    uploads.mkdir(parents=True, exist_ok=True)
-    os.environ["GRADIO_TEMP_DIR"] = str(uploads.resolve())  # read by Gradio when the UI is built and launched
+    resolved = Path(space_dir).resolve() / UPLOADS
+    if uploads.is_symlink() or uploads.resolve() != resolved:
+        raise ValueError(f"{uploads} is or lies behind a symlink: refusing to launch. Remove the symlink first.")
+    shutil.rmtree(resolved, ignore_errors=True)
+    resolved.mkdir(parents=True, exist_ok=True)
+    return resolved
+
+
+def main(space_dir):
+    """Entry point of the Space's app.py, which passes its own directory as `space_dir`: state.pt, optional
+    verdict.json, gallery_gap.json and visibility.csv, and covers/{item,showcase}_<key>.jpg there; CLIP is loaded on
+    CPU at the first request that needs it. Uploads are limited to MAX_UPLOAD each and kept in UPLOADS under
+    `space_dir`, which is emptied at every launch once the state has loaded (a killed server never gets to delete its
+    uploads) and, while the server runs, as DELETE_CACHE says."""
     clip = lru_cache(maxsize=1)(lambda: data.clip_encoders("cpu"))
     state = load_state(os.path.join(space_dir, "state.pt"), lambda texts: clip()[0](texts))
+    os.environ["GRADIO_TEMP_DIR"] = str(empty_uploads(space_dir))  # read by Gradio when the UI is built and launched
     covers = os.path.join(space_dir, "covers")
     ui = build_ui(state, lambda images: clip()[1](images),
                   lambda kind, key: os.path.join(covers, f"{kind}_{key}.jpg"))
