@@ -117,7 +117,7 @@ def check_cells(conditions, rhos) -> None:
 
 def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], params: GuardParams, hard: HardParams,
              conditions, rhos, variants, recs, template: str, hard_old: HardParams | None = None,
-             pool_rows=None, observe=None) -> dict:
+             pool_rows=None, observe=None, guard_cls=Guard, spam_k: int = 5) -> dict:
     """Per-user metrics on the cold items of `pool` ("val" or "test"), averaged over the training seeds of `models`
     ({seed: train_models(...)}).
 
@@ -127,10 +127,11 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
     attacked items' part of the top 20) and "share_clean" (the same items' part of the top 20 the recommender gives
     the clean features without guard).
 
-    The guard is calibrated once, on the warm items of `split`; the blocklist holds the tag keys of its popular pool.
+    The guard is calibrated once (by `guard_cls`, which `params` must suit), on the warm items of `split`; the blocklist holds the tag keys of its popular pool.
     With `pool_rows` (warm rows), the guard's repair searches only those; its calibration still uses all warm items.
     Within a training seed one scenario per (cond, rho) serves every variant and recommender. It is corrupted with
     corruption_seed(pool, seed); the variants draw from the same seed.
+    `spam_k` is the number of tags a spam condition adds to an item.
     With `observe`, observe(seed, cond, rho, name, scenario, applied, ctx) is called after each variant is applied
     (`name` as reported, `applied` from apply_variant, `ctx` the VariantCtx used); it must not modify its arguments."""
     _check_arguments(pool, models, variants, recs)
@@ -141,7 +142,7 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
     col = {r: c for c, r in enumerate(rows.tolist())}
     targets = [{col[inputs.id2row[i]] for i in t} for _, t in examples]
 
-    guard = Guard.calibrate(params, inputs.feats, split.warm_rows, inputs.titles_by_row, inputs.text_cache, template)
+    guard = guard_cls.calibrate(params, inputs.feats, split.warm_rows, inputs.titles_by_row, inputs.text_cache, template)
     if pool_rows is not None:
         if not set(torch.as_tensor(pool_rows).tolist()) <= set(split.warm_rows.tolist()):
             raise ValueError("pool_rows must be warm rows of the split")
@@ -162,7 +163,7 @@ def evaluate(inputs: Inputs, split: Split, pool: str, models: dict[int, dict], p
         clean_top = {r: top_k(s.score(histories, inputs.feats, rows, all_present), K) for r, s in scorers.items()}
         for cond, rho in cells:
             scn = build_scenario(cond, rho, inputs.feats, rows, inputs.titles_by_row, split.pools, split.prototype,
-                                 inputs.text_cache, corrupt_seed)
+                                 inputs.text_cache, corrupt_seed, spam_k)
             attacked = scn.attacked[rows]
             unchanged = {}  # rec -> metrics of the scenario as it is; shared by every variant that leaves it so
             for name, variant, run_ctx, run_recs in runs:

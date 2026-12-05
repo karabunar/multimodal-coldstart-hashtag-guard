@@ -1,0 +1,22 @@
+# Second guard version, frozen before the confirmation on splits 3 and 4 (chosen by scripts/tune_guard_v2.py
+# from the cold-validation items of splits 0, 5 and 6). Do not edit.
+guard:
+  tag_pct: 30
+  title_pct: 40
+  fallback: repair
+  k: 10
+  freq_weight: 0.5
+  min_tags: 3
+  blend: 0.5
+v1:
+  tag_pct: 30
+  title_pct: 40
+  fallback: repair
+  k: 10
+hard:
+  pct: 1
+  k: 5
+hard_old:
+  pct: 40
+  k: 10
+template: '{}'

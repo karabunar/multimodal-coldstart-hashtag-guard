@@ -57,8 +57,10 @@ def _swap(feats, rows, chosen, titles, titles_by_row, seed):
     return out
 
 
-def build_scenario(name, rho, feats, rows, titles_by_row, pools, prototype, text_cache, seed) -> Scenario:
-    """Corrupt a fraction rho of `rows` under condition `name`; `feats` and `titles_by_row` are not modified."""
+def build_scenario(name, rho, feats, rows, titles_by_row, pools, prototype, text_cache, seed,
+                   spam_k: int = 5) -> Scenario:
+    """Corrupt a fraction rho of `rows` under condition `name`; `feats` and `titles_by_row` are not modified.
+    A spam condition adds up to `spam_k` tags per item."""
     if name not in CONDITIONS:
         raise ValueError(f"unknown condition: {name}")
     picked = _choose(rows, 0.0 if name == "clean" else rho, seed)
@@ -68,7 +70,7 @@ def build_scenario(name, rho, feats, rows, titles_by_row, pools, prototype, text
     titles = {r: titles_by_row[r] for r in rows.tolist()}
     out, injected = feats, {}
     if name.startswith("spam_"):
-        out, injected = _spam(feats, chosen, titles, pools[name.removeprefix("spam_")], text_cache, seed)
+        out, injected = _spam(feats, chosen, titles, pools[name.removeprefix("spam_")], text_cache, seed, spam_k)
     elif name == "clickbait":
         out, _ = clickbait(feats, rows, prototype, rho, seed)
         titles.update(dict.fromkeys(chosen))

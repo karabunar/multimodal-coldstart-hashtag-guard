@@ -1,0 +1,109 @@
+{
+  "combined": {
+    "c1": false,
+    "c2": false,
+    "c3": false,
+    "c4": false,
+    "c5": true,
+    "c6": false,
+    "c7": false,
+    "c8": true,
+    "c9": true
+  },
+  "splits": {
+    "3": {
+      "c1": false,
+      "c2": true,
+      "c3": false,
+      "c4": false,
+      "c5": true,
+      "c6": false,
+      "c7": false,
+      "c8": true,
+      "c9": true
+    },
+    "4": {
+      "c1": false,
+      "c2": false,
+      "c3": false,
+      "c4": false,
+      "c5": true,
+      "c6": false,
+      "c7": true,
+      "c8": true,
+      "c9": true
+    }
+  },
+  "run": {
+    "dry_run": false,
+    "pool": "test",
+    "splits": [
+      3,
+      4
+    ],
+    "train_seeds": [
+      0,
+      1,
+      2
+    ],
+    "epochs": 10,
+    "frozen": {
+      "guard": {
+        "tag_pct": 30,
+        "title_pct": 40,
+        "fallback": "repair",
+        "k": 10,
+        "freq_weight": 0.5,
+        "min_tags": 3,
+        "blend": 0.5
+      },
+      "v1": {
+        "tag_pct": 30,
+        "title_pct": 40,
+        "fallback": "repair",
+        "k": 10
+      },
+      "hard": {
+        "pct": 1,
+        "k": 5
+      },
+      "hard_old": {
+        "pct": 40,
+        "k": 10
+      },
+      "template": "{}"
+    },
+    "code_sha256": {
+      "crossmodal_guard/__init__.py": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "crossmodal_guard/config.py": "563dd62000055b253249e43d9fa52aa66d5415ff12f3a00bb4493b5f2b95fea7",
+      "crossmodal_guard/confirm.py": "3247e6274289bf1eb8ad7fee4d481d404bac302934eeaf5a99ce91dd0f9e627f",
+      "crossmodal_guard/confirm_v2.py": "4373c380c3b0fdeeba1fb8df4e291dd55473d9931bde4acfa497f7ac8c416409",
+      "crossmodal_guard/corrupt.py": "6e8951b616f2268afab014b047491e405d671d0e79ce73bcce53e36dab4a44e8",
+      "crossmodal_guard/criteria.py": "3e016d00476e5c69614e47804d717aa939ae87581569e58ab52fa9f7225679ef",
+      "crossmodal_guard/data.py": "796af62a11efe17c1b7bf7700b35b08d614e87a530e21e9516439305679ff465",
+      "crossmodal_guard/defense.py": "c3c5fe92e49596ee59200e341cad5b3e0dc5b0eb11a442a74524ef60f86f040a",
+      "crossmodal_guard/demo.py": "5756648e83a156191f648ae2b1796b9a28f59dc165b71001914af6a0d2154bb5",
+      "crossmodal_guard/evaluation.py": "462ae20931003f2986712a1a14dfb06a3aea770027b15f2f6953d13fe0740d88",
+      "crossmodal_guard/experiment.py": "3598b3c1ec30b54a5d77d31e462a0f2e60054a1e392b91088e586e4f99a0842a",
+      "crossmodal_guard/gallery.py": "ef18a24af904b648d52a08b406010114c1e95a020c28f25462686109b779f651",
+      "crossmodal_guard/guard.py": "d9711c75b5fde0793d646a898b5a4a32d548f028a495b70eb3f9d7a774fc2f14",
+      "crossmodal_guard/guard_v2.py": "37b7f530b6db70cb9acedbaa4506be3071f4b9b9766244fac4adcfe4159d21bf",
+      "crossmodal_guard/labels.py": "f3eaa17cfa4035cec94a50e75500cfd8fb72f3efad790719ab47a7a7fa089b77",
+      "crossmodal_guard/model.py": "73441b586976407cbafe85c7d1b19f85c929dd7ea6500e0024caca48072273c6",
+      "crossmodal_guard/recommenders.py": "458e889b8faf716823627ecc89d2cc2b8a5a92f09a47ded6a2fc37cb930f5d3c",
+      "crossmodal_guard/scenarios.py": "d63062f09006a8b97f2e3ebc772e6d4ccedba6526d1cc7aaa52b402060245f98",
+      "crossmodal_guard/space.py": "25d0c29a28b1c97076f212feb617acb645628cd4f514aa918cd760e5c937d8a1",
+      "crossmodal_guard/tags.py": "59efb78c4cfdfaef39d722d3715e11d8c727bd61855d490af46e4d12cc161ae8",
+      "crossmodal_guard/tuning.py": "217c74afaea2fdf1687b16d677b2fd5c6d02eb4557f121817ee209218cfd3ae3",
+      "crossmodal_guard/tuning_v2.py": "7842f491413756fb11f58a97275c667c53a5ac67b721e491e5b70ff3232625f5",
+      "crossmodal_guard/variants.py": "5a704529f98dd9581936b4f47891d6c86038cf6a767d30475154699e67441d57",
+      "crossmodal_guard/video.py": "8c72c80805476f5911554e0538d3f132333b10d9aaeab187bbd6d74baef06dbf",
+      "crossmodal_guard/visibility.py": "b4225f48792cebae58a44064efc3ae0ca5517a01c1b95b17a33085e1bdcd2ea6",
+      "scripts/confirm_guard_v2.py": "8ff12ea360c4c527450a3721c890b9f0650cf3417f27d840909cdbc0a219447a",
+      "scripts/tune_guard_v2.py": "d44d256d6581e43e135874ff700a4981cdc333442e785fa51388952f074a78e9",
+      "configs/guard_v2_frozen.yaml": "297ee42816cea98bbb924dd835db2c9b2b69898eb600c3194d47866ce2769b85",
+      "configs/guard.yaml": "8e3332b62ea0d46d8afe2a8441a3011ff1eb1d533f530b53a6f9aa8ea8d574d8"
+    },
+    "finished": "2026-12-05T11:52:20"
+  }
+}

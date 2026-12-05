@@ -142,7 +142,16 @@ class Guard:
         if not tags:
             return ()
         scores = self.score_text(self.text_cache([self.template.format(t) for t in tags]), visual_emb)
-        return tuple(TagScore(t, s, s < self.tag_tau) for t, s in zip(tags, scores.tolist()))
+        scores = scores.tolist()
+        return tuple(TagScore(t, s, d) for t, s, d in zip(tags, scores, self.flags(scores)))
+
+    def flags(self, scores: list[float]) -> list[bool]:
+        """Which of one item's tags, given their scores, are dropped."""
+        return [s < self.tag_tau for s in scores]
+
+    def finish(self, decision: Decision, title: str | None, text_emb: torch.Tensor) -> Decision:
+        """Hook for a fallback decision made outside check (the controls); unchanged here."""
+        return decision
 
     def _neighbour_text(self, visual_emb) -> torch.Tensor:
         """Mean text of the k visually nearest warm items (as in defense.hard_fallback)."""

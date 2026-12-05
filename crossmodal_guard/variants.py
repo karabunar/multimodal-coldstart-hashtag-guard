@@ -126,7 +126,7 @@ def _control(name: str, scn: Scenario, vis: torch.Tensor, guard: Guard, real: di
     for r in judged:
         text_emb, score = scn.feats["text"][r], None if r in empty else scores[r]
         if r in empty or r in low:
-            out[r] = guard.fall_back(score, tags[r], text_emb, vis[r])
+            out[r] = guard.finish(guard.fall_back(score, tags[r], text_emb, vis[r]), scn.titles[r], text_emb)
             continue
         text = text_emb if titles[r] is None else guard.text_cache([titles[r]])[0].to(text_emb)
         action = "clean" if any(t.dropped for t in tags[r]) else "keep"
@@ -146,8 +146,11 @@ def _random_drops(guard: Guard, tags: dict, g: torch.Generator) -> dict:
 def _shuffled_drops(guard: Guard, tags: dict, g: torch.Generator) -> dict:
     """Tag scores permuted over all tags of all items, then thresholded as by the guard."""
     scores = _permute({(r, i): t.score for r, own in tags.items() for i, t in enumerate(own)}, g)
-    return {r: tuple(replace(t, score=scores[r, i], dropped=scores[r, i] < guard.tag_tau)
-                     for i, t in enumerate(own)) for r, own in tags.items()}
+    out = {}
+    for r, own in tags.items():
+        drawn = [scores[r, i] for i in range(len(own))]
+        out[r] = tuple(replace(t, score=s, dropped=d) for t, s, d in zip(own, drawn, guard.flags(drawn)))
+    return out
 
 
 def _permute(values: dict, g: torch.Generator) -> dict:

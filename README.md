@@ -32,6 +32,20 @@ in the repository (gitignored); the verdict is archived as
 `build_space.py` read); `confirm_guard.py` refuses while `results/guard/confirm/verdict.json` exists and must not be
 made to run again. The commands above document how the results were produced.
 
+## Guard layer, second version
+Built after the verdict above to lose less on clean data (`crossmodal_guard/guard_v2.py`, frozen in
+`configs/guard_v2_frozen.yaml`). Run order; it reads the split-0 models of the first version:
+
+```bash
+python scripts/tune_guard_v2.py        # splits 0, 5, 6 cold-val -> results/guard_v2/tune/
+python scripts/check_transfer_v2.py    # splits 5 and 6 cold-test, run once; not a confirmation
+python scripts/confirm_guard_v2.py     # splits 3 and 4 cold-test, run once -> results/guard_v2/confirm/
+```
+
+**Results** (2026-12-05). Of nine criteria C5, C8 and C9 are met (less exposure of attacked items; better than the first
+version on clean data and on the mean of the four corrupted conditions). C1-C4, C6 and C7 are not: on clean data the
+second version still loses 8.5% and 8.0% NDCG@20 against no guard. Verdict and tables: `docs/results/guard_v2_*`. **Do not rerun the three scripts**; the two one-time ones refuse.
+
 ## Earlier experiments (alignment defense)
 ```bash
 python scripts/run_experiments.py --config configs/final.yaml   # -> results/final/*.csv, verdict.json
