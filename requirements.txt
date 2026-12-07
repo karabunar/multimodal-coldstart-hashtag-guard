@@ -10,3 +10,4 @@ pillow
 gradio<6
 pytest
 pytest-cov
+matplotlib
