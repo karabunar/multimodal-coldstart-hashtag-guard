@@ -46,6 +46,13 @@ python scripts/confirm_guard_v2.py     # splits 3 and 4 cold-test, run once -> r
 version on clean data and on the mean of the four corrupted conditions). C1-C4, C6 and C7 are not: on clean data the
 second version still loses 8.5% and 8.0% NDCG@20 against no guard. Verdict and tables: `docs/results/guard_v2_*`. **Do not rerun the three scripts**; the two one-time ones refuse.
 
+## Post hoc comparisons and figures
+Needs the saved per-user results of both confirmation runs under `results/`; changes no verdict.
+```bash
+python scripts/posthoc_vision.py      # -> docs/results/posthoc_vision.csv
+python scripts/make_figures.py en     # -> docs/figures/en/*.png
+```
+
 ## Earlier experiments (alignment defense)
 ```bash
 python scripts/run_experiments.py --config configs/final.yaml   # -> results/final/*.csv, verdict.json

@@ -1,6 +1,8 @@
 """Figures drawn from the result tables archived in docs/results/.
 
-Run from the repository root: python scripts/make_figures.py"""
+Run from the repository root: python scripts/make_figures.py (Turkish labels, docs/figures/)
+or python scripts/make_figures.py en (English labels, docs/figures/en/, for the manuscript)."""
+import sys
 from pathlib import Path
 
 import matplotlib
@@ -17,6 +19,21 @@ NAMES = ["temiz", "spam_popular", "spam_rare", "clickbait", "random_swap"]
 C1_LIMIT = -2.0
 # clean NDCG@20 change on each version's own tuning pool (cold-val): v1 split 0, v2 mean of splits 0, 5, 6
 TUNING = {"v1": 1.0, "v2": 0.8}
+LANG = "tr"
+ENGLISH = {
+    "temiz": "clean",
+    "NDCG@20 değişimi, no_guard'a göre (%)": "NDCG@20 change vs. no_guard (%)",
+    "NDCG@20 değişimi (%)": "NDCG@20 change (%)",
+    "ayar havuzu\n(cold-val)": "tuning pool\n(cold-val)",
+    "C1 sınırı (−%2)": "C1 limit (−2%)",
+    "temiz veride NDCG@20 değişimi (%)": "NDCG@20 change on clean data (%)",
+    "saldırılan öğelerin top-20 payı (%)": "top-20 share of attacked items (%)",
+    "aynı öğeler, temiz": "same items, clean",
+}
+
+
+def tr(text):
+    return ENGLISH.get(text, text) if LANG == "en" else text
 
 plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "text.color": INK, "axes.labelcolor": MUTED,
                      "xtick.color": MUTED, "ytick.color": INK, "axes.edgecolor": GRID, "axes.titlesize": 9,
@@ -50,11 +67,11 @@ def dot(ax, y, x, lo, hi, marker, color, filled=True):
 
 
 def condition_axis(ax):
-    ax.set_yticks(range(len(NAMES)), NAMES)
+    ax.set_yticks(range(len(NAMES)), [tr(n) for n in NAMES])
     ax.set_ylim(len(NAMES) - 0.5, -0.5)
     ax.axvline(0, color=INK, linewidth=1)
     ax.plot([C1_LIMIT, C1_LIMIT], [-0.4, 0.4], color=INK, linewidth=1, linestyle=":")
-    ax.set_xlabel("NDCG@20 değişimi, no_guard'a göre (%)")
+    ax.set_xlabel(tr("NDCG@20 değişimi, no_guard'a göre (%)"))
     style(ax)
 
 
@@ -95,7 +112,7 @@ def second_confirmation():
                     marker, color)
         condition_axis(ax)
         ax.set_title(f"split {split}")
-        ax.set_xlabel("NDCG@20 değişimi (%)")
+        ax.set_xlabel(tr("NDCG@20 değişimi (%)"))
     save(fig, "v1_v2_confirmation.png", [key("v1", "o", V1), key("v2", "s", V2)])
 
 
@@ -135,12 +152,12 @@ def clean_transfer():
                             fontsize=7.5, color=MUTED)
     ax.axhline(0, color=INK, linewidth=1)
     ax.axhline(C1_LIMIT, color=INK, linewidth=1, linestyle=":")
-    ax.annotate("C1 sınırı (−%2)", (1.0, C1_LIMIT), xytext=(0, -10), textcoords="offset points", ha="center",
+    ax.annotate(tr("C1 sınırı (−%2)"), (1.0, C1_LIMIT), xytext=(0, -10), textcoords="offset points", ha="center",
                 fontsize=7.5, color=MUTED)
-    ax.set_xticks(range(len(stages)), stages)
+    ax.set_xticks(range(len(stages)), [tr(x) for x in stages])
     ax.set_xlim(-0.6, len(stages) - 0.4)
     ax.set_ylim(-21, 4)
-    ax.set_ylabel("temiz veride NDCG@20 değişimi (%)")
+    ax.set_ylabel(tr("temiz veride NDCG@20 değişimi (%)"))
     style(ax, "y")
     ax.spines["bottom"].set_visible(False)
     save(fig, "clean_transfer.png", [key("v1", "o", V1), key("v2", "s", V2)])
@@ -162,13 +179,15 @@ def exposure():
         ax.set_ylim(3.5, -0.5)
         ax.set_xlim(0, 37)
         ax.set_title(f"split {split}")
-        ax.set_xlabel("saldırılan öğelerin top-20 payı (%)")
+        ax.set_xlabel(tr("saldırılan öğelerin top-20 payı (%)"))
         style(ax)
     save(fig, "exposure.png", [key("no_guard", "D", REF), key("v1", "o", V1), key("v2", "s", V2),
-                               plt.Line2D([], [], color=INK, linestyle=":", label="aynı öğeler, temiz")])
+                               plt.Line2D([], [], color=INK, linestyle=":", label=tr("aynı öğeler, temiz"))])
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["en"]:
+        LANG, OUT = "en", OUT / "en"
     OUT.mkdir(parents=True, exist_ok=True)
     for draw in (first_confirmation, second_confirmation, clean_transfer, exposure):
         draw()
