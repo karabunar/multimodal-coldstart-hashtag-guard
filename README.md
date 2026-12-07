@@ -3,6 +3,13 @@
 Cold-start multimodal short-video recommendation (MicroLens-50k) under text corruption, and a hashtag-level guard layer
 in front of a content-based recommender, with a Gradio demo.
 
+## Quick example (no dataset, no download)
+Python 3.13.9; exact package versions are in `requirements.txt`.
+```bash
+pip install -r requirements.txt
+python scripts/example.py   # keep, clean and repair on a toy video, a few seconds on CPU
+```
+
 ## Guard layer
 Raw data goes in `data/`; frames are expected under `data/frames_raw/MicroLens-50k_frames_interval_1_number_5`.
 Run in this order (all use `configs/guard.yaml`):
@@ -52,6 +59,11 @@ Needs the saved per-user results of both confirmation runs under `results/`; cha
 python scripts/posthoc_vision.py      # -> docs/results/posthoc_vision.csv
 python scripts/make_figures.py en     # -> docs/figures/en/*.png
 ```
+
+## Saved results
+`docs/results/` holds the verdicts and the aggregate tables of both confirmation runs, so the reported numbers can be
+checked without `results/`: `guard_v1_{metrics,actions,detection,visibility,profile}.csv`, `guard_v2_*`, and the post
+hoc `posthoc_vision.csv`. The full evaluation needs MicroLens-50k and a GPU (about 2 hours per confirmation run).
 
 ## Earlier experiments (alignment defense)
 ```bash
