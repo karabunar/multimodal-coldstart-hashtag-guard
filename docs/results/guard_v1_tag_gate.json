@@ -1,0 +1,11 @@
+{
+  "auroc": {
+    "{}": {
+      "combined": 0.7072309851520776,
+      "spam_popular": 0.7060976339068354,
+      "spam_rare": 0.70836433639732
+    }
+  },
+  "template": "{}",
+  "passed": true
+}
