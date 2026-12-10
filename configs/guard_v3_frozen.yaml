@@ -1,0 +1,10 @@
+# Guard v3, frozen on 2026-12-10 before the confirmation on splits 9 and 10 (chosen by scripts/tune_guard_v3.py from
+# the cold-validation items of splits 0, 5, 6, 7 and 8; 3 of 32 settings met the limits). Do not edit.
+guard:
+  tag_pct: 30
+  title_pct: 1
+  fallback: repair
+  k: 10
+  freq_weight: 0.5
+  min_tags: 4
+  blend: 0.25
