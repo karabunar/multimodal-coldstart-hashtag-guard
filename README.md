@@ -53,6 +53,30 @@ python scripts/confirm_guard_v2.py     # splits 3 and 4 cold-test, run once -> r
 version on clean data and on the mean of the four corrupted conditions). C1-C4, C6 and C7 are not: on clean data the
 second version still loses 8.5% and 8.0% NDCG@20 against no guard. Verdict and tables: `docs/results/guard_v2_*`. **Do not rerun the three scripts**; the two one-time ones refuse.
 
+## Guard layer, third version
+The second version's class with a stricter tuning rule: the clean loss of both recommenders, R1 and R2, is limited on
+every tuning split (`crossmodal_guard/tuning_v3.py`, frozen in `configs/guard_v3_frozen.yaml`). It reads the saved models of the first two versions:
+
+```bash
+python scripts/diag_val_test_gap.py   # splits 0, 5, 6, clean val vs test -> results/guard_v2/diag/ (post hoc)
+python scripts/tune_guard_v3.py       # splits 0, 5, 6, 7, 8 cold-val -> results/guard_v3/tune/ (about 4.5 hours)
+python scripts/confirm_guard_v3.py    # splits 9 and 10 cold-test, run once -> results/guard_v3/confirm/ (about 1 hour)
+```
+
+**Results** (2026-12-10). V1, V2, V4 and V5 are met, V3 is not: clean data is kept (0.0% and -0.3% for R1), but the layer
+barely intervenes and no longer helps under clickbait. Verdict and tables: `docs/results/guard_v3_*`,
+`docs/results/val_test_gap.csv`. **Do not rerun the tuning or the confirmation**; the latter refuses.
+
+## Other title scores and other encoders (post hoc)
+Cold-validation items only, no recommender -> `docs/results/posthoc_title_scores.csv`. SigLIP needs `sentencepiece`
+(not in `requirements.txt`; no other script uses it). Models are downloaded on first use (SigLIP-base about 0.8 GB,
+LAION ViT-L/14 about 1.7 GB). Extraction takes about 30 minutes on a GPU.
+```bash
+python scripts/posthoc_title_scores.py --extract siglip cache/siglip
+python scripts/posthoc_title_scores.py --extract laion-l14 cache/laion-l14
+python scripts/posthoc_title_scores.py --features siglip=cache/siglip --features laion-l14=cache/laion-l14
+```
+
 ## Post hoc comparisons and figures
 Needs the saved per-user results of both confirmation runs under `results/`; changes no verdict.
 ```bash
