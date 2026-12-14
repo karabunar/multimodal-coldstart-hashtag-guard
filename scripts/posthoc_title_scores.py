@@ -20,8 +20,7 @@ from PIL import Image
 from sklearn.metrics import roc_auc_score
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
-from extract_features import frame_paths
+sys.path.insert(0, str(ROOT))
 
 from crossmodal_guard.config import load_config
 from crossmodal_guard.corrupt import make_prototype

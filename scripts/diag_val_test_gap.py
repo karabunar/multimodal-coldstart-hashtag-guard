@@ -1,6 +1,6 @@
 """Diagnostic (not a confirmation): is the clean-data loss of the guard larger on cold-test than on cold-validation
-items of the same split, with the same trained models and the same frozen guard? Run after tune_guard_v2.py and
-check_transfer_v2.py, so the fusion models of splits 0, 5 and 6 exist. Clean condition only.
+items of the same split, with the same trained models and the same frozen guard? Run after tune.py --version 2 and
+confirm.py --version 2 --transfer, so the fusion models of splits 0, 5 and 6 exist. Clean condition only.
 Usage: python scripts/diag_val_test_gap.py [--config configs/guard.yaml]"""
 import argparse
 import sys
@@ -13,13 +13,13 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path[:0] = [str(ROOT), str(ROOT / "scripts")]
-from tune_guard_v2 import fusion_models, log
+from tune import load_or_train, log
 
 from crossmodal_guard.config import load_config
 from crossmodal_guard.evaluation import paired_bootstrap
 from crossmodal_guard.experiment import evaluate, load_inputs, make_split
 from crossmodal_guard.guard import Guard, GuardParams
-from crossmodal_guard.guard_v2 import GuardV2, GuardV2Params
+from crossmodal_guard.soft_guard import SoftGuard, SoftGuardParams
 from crossmodal_guard.variants import HardParams
 
 SPLITS = (0, 5, 6)
@@ -33,18 +33,18 @@ def main(argv=None) -> None:
     first = Path(cfg["paths"]["results"])
     out = first.parent / "guard_v2"
     frozen = yaml.safe_load((config.parent / "guard_frozen.yaml").read_text())
-    frozen2 = yaml.safe_load((config.parent / "guard_v2_frozen.yaml").read_text())
-    v1, v2 = GuardParams(**frozen["guard"]), GuardV2Params(**frozen2["guard"])
+    frozen2 = yaml.safe_load((config.parent / "soft_guard_frozen.yaml").read_text())
+    v1, v2 = GuardParams(**frozen["guard"]), SoftGuardParams(**frozen2["guard"])
     hard = HardParams(**frozen["hard"])
     inputs = load_inputs(cfg, "cuda" if torch.cuda.is_available() else "cpu")
     rows = []
     for seed in SPLITS:
         split = make_split(inputs, cfg, seed)
-        models = fusion_models(inputs, split, cfg, out / "models", first / "models")
+        models = load_or_train(inputs, split, cfg, out / "models", first / "models")
         for pool in ("val", "test"):
             res = {}
             for name, variants, params, cls in (("v1", ("no_guard", "guard", "hard_repair"), v1, Guard),
-                                                ("v2", ("guard",), v2, GuardV2)):
+                                                ("v2", ("guard",), v2, SoftGuard)):
                 log(f"split {seed}, pool {pool}, {name}")
                 got = evaluate(inputs, split, pool, models, params, hard, ("clean",), (0.5,), variants, ("R1", "R2"),
                                frozen["template"], guard_cls=cls)

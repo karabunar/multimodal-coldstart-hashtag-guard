@@ -1,22 +1,17 @@
-import importlib.util
-import sys
-from pathlib import Path
-
 import numpy as np
 import pandas as pd
 import pytest
 
-from crossmodal_guard import tuning_v3
-from crossmodal_guard.tuning_v3 import KEYS, measure, row_for, select, settings, summarise
+from crossmodal_guard import tuning_strict
+from crossmodal_guard.tuning_strict import KEYS, measure, row_for, select, settings, summarise
+from scripts.confirm import judge_strict, main as confirm_main
 from tests.test_tuning import INPUTS, SPLIT, fusion_models
-
-ROOT = Path(__file__).resolve().parents[1]
 
 
 def test_grid_and_splits():
     grid = settings()
     assert len(grid) == 32 and len({tuple(getattr(p, k) for k in KEYS) for p in grid}) == 32
-    assert not set(tuning_v3.SPLITS) & {1, 2, 3, 4, 9, 10}  # confirmation splits are never tuned on
+    assert not set(tuning_strict.SPLITS) & {1, 2, 3, 4, 9, 10}  # confirmation splits are never tuned on
 
 
 def test_measure_and_row():
@@ -58,14 +53,6 @@ def test_summarise_leaves_out_unfinished_settings_and_select_rejects_empty():
         select(summarise(rows).iloc[:0])
 
 
-def load_confirm():
-    sys.path.insert(0, str(ROOT / "scripts"))
-    spec = importlib.util.spec_from_file_location("confirm_guard_v3", ROOT / "scripts" / "confirm_guard_v3.py")
-    module = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(module)
-    return module
-
-
 def results(guard_shift):
     """Per-user results where the guard differs from no_guard by `guard_shift` in every cell."""
     res = {}
@@ -83,6 +70,12 @@ def results(guard_shift):
 
 
 def test_judge_criteria():
-    judge = load_confirm().judge
-    assert judge(results(0.01), 100) == dict.fromkeys(("V1", "V2", "V3", "V4", "V5"), True)
-    assert judge(results(-0.1), 100) == dict.fromkeys(("V1", "V2", "V3", "V4", "V5"), False)
+    assert judge_strict(results(0.01), 100) == dict.fromkeys(("V1", "V2", "V3", "V4", "V5"), True)
+    assert judge_strict(results(-0.1), 100) == dict.fromkeys(("V1", "V2", "V3", "V4", "V5"), False)
+
+
+@pytest.mark.parametrize("argv", [["--version", "3", "--resume"], ["--version", "2", "--epochs", "1"],
+                                  ["--version", "1", "--transfer"], ["--version", "2", "--transfer", "--dry-run"]])
+def test_confirm_refuses_an_option_the_version_would_ignore(argv):
+    with pytest.raises(SystemExit):
+        confirm_main(argv)

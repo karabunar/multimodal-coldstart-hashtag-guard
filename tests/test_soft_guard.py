@@ -3,9 +3,9 @@ import pytest
 import torch
 import torch.nn.functional as F
 
-from crossmodal_guard.confirm_v2 import judge_v2, required_keys_v2
+from crossmodal_guard.comparison import judge_comparison, required_comparison_keys
 from crossmodal_guard.guard import TagScore, TextCache
-from crossmodal_guard.guard_v2 import GuardV2, GuardV2Params
+from crossmodal_guard.soft_guard import SoftGuard, SoftGuardParams
 from crossmodal_guard.scenarios import CORRUPTED, build_scenario
 from crossmodal_guard.variants import HardParams, VariantCtx, _shuffled_drops, apply_variant
 from tests.fakes import basis, encode
@@ -17,8 +17,8 @@ FEATS = {"text": F.normalize(encode([TITLES[i] for i in range(4)]), dim=1), "fra
 
 
 def make(**kwargs):
-    params = GuardV2Params(**{"tag_pct": 30.0, "title_pct": 30.0, "fallback": "repair", "k": 1, **kwargs})
-    return GuardV2.calibrate(params, FEATS, WARM, TITLES, TextCache(encode))
+    params = SoftGuardParams(**{"tag_pct": 30.0, "title_pct": 30.0, "fallback": "repair", "k": 1, **kwargs})
+    return SoftGuard.calibrate(params, FEATS, WARM, TITLES, TextCache(encode))
 
 
 def check(guard, title, vis="cat"):
@@ -28,7 +28,7 @@ def check(guard, title, vis="cat"):
 @pytest.mark.parametrize("bad", [{"freq_weight": -0.1}, {"min_tags": 0}, {"blend": 1.5}, {"blend": -0.1}])
 def test_params_are_validated(bad):
     with pytest.raises(ValueError):
-        GuardV2Params(tag_pct=10.0, title_pct=10.0, fallback="repair", **bad)
+        SoftGuardParams(tag_pct=10.0, title_pct=10.0, fallback="repair", **bad)
 
 
 def test_frequency_percentile_orders_tags_by_warm_count():
@@ -120,15 +120,15 @@ def test_controls_blend_a_repaired_title(name):
 
 
 def cells(values):
-    """Every cell judge_v2 reads, with a constant per-user array; values overrides by (rec, variant, cond)."""
+    """Every cell judge_comparison reads, with a constant per-user array; values overrides by (rec, variant, cond)."""
     return {k: {m: np.full(5, values.get(k[:3], 0.1)) for m in ("ndcg", "share", "share_clean")}
-            for k in required_keys_v2()}
+            for k in required_comparison_keys()}
 
 
 def test_judge_v2_compares_with_the_first_version():
-    assert judge_v2(cells({}), 20)["c8"] is False
+    assert judge_comparison(cells({}), 20)["c8"] is False
     better = {("R1", "guard", c): 0.2 for c in ("clean", *CORRUPTED)}
-    out = judge_v2(cells(better), 20)
+    out = judge_comparison(cells(better), 20)
     assert out["c8"] is True and out["c9"] is True and list(out) == [f"c{i}" for i in range(1, 10)]
 
 
@@ -136,4 +136,4 @@ def test_judge_v2_requires_every_cell():
     res = cells({})
     del res[("R1", "guard_v1", "clean", 0.0)]
     with pytest.raises(KeyError):
-        judge_v2(res, 20)
+        judge_comparison(res, 20)

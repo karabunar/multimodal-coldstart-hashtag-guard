@@ -20,7 +20,7 @@ from .tags import join_title, parse_title, tag_key
 
 
 @dataclass(frozen=True)
-class GuardV2Params(GuardParams):
+class SoftGuardParams(GuardParams):
     freq_weight: float = 0.0
     min_tags: int = 1
     blend: float = 1.0  # share of the neighbour text in a repaired title
@@ -40,12 +40,12 @@ def _share_at_most(sorted_values: np.ndarray, values) -> np.ndarray:
     return np.searchsorted(sorted_values, np.asarray(values), side="right") / len(sorted_values)
 
 
-class GuardV2(Guard):
+class SoftGuard(Guard):
     """A TagScore here holds the combined score (higher = more trustworthy), not the cosine."""
 
     @classmethod
-    def calibrate(cls, params: GuardV2Params, feats, warm_rows, titles_by_row: dict[int, str],
-                  text_cache: TextCache, template: str = "{}") -> "GuardV2":
+    def calibrate(cls, params: SoftGuardParams, feats, warm_rows, titles_by_row: dict[int, str],
+                  text_cache: TextCache, template: str = "{}") -> "SoftGuard":
         out = super().calibrate(params, feats, warm_rows, titles_by_row, text_cache, template)
         warm_rows = torch.as_tensor(warm_rows)
         rows, tags = zip(*[(row, tag) for row in warm_rows.tolist() for tag in parse_title(titles_by_row[row]).tags])

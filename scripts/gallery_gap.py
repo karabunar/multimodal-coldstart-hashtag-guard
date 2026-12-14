@@ -1,7 +1,7 @@
 """What the demo's smaller gallery costs: cold-validation NDCG@20 of the guard on R1 with repair searching all warm
 videos or the 2000-video gallery of the Space. Split 0, pool "val" only; no cold-test item is evaluated.
 Usage: python scripts/gallery_gap.py [--config configs/guard.yaml]
-Needs guard_frozen.yaml (next to the config) and the models saved by tune_guard.py. Writes gallery_gap.json."""
+Needs guard_frozen.yaml (next to the config) and the models saved by tune.py --version 1. Writes gallery_gap.json."""
 import argparse
 import json
 import sys

@@ -18,7 +18,7 @@ from crossmodal_guard.evaluation import bootstrap_ci
 from crossmodal_guard.experiment import RECS, corruption_seed, evaluate
 from crossmodal_guard.scenarios import CONDITIONS, CORRUPTED
 from crossmodal_guard.variants import VARIANTS
-from scripts import confirm_guard
+from scripts import confirm as confirm_script
 from tests.test_criteria import fake_results
 from tests.test_demo import make_state
 from tests.test_experiment import CFG, HARD, INPUTS, SPLIT, jittered_encode, tiny_run
@@ -449,16 +449,16 @@ def test_script_runs_the_dry_run_and_refuses_real_mode_overrides(tmp_path, monke
     cfg_path.parent.mkdir()
     cfg_path.write_text(yaml.safe_dump(config(tmp_path)))
     seen = []
-    monkeypatch.setattr(confirm_guard, "run", lambda cfg, frozen, plan, resume: seen.append((frozen, plan, resume))
+    monkeypatch.setattr(confirm_script, "run", lambda cfg, frozen, plan, resume: seen.append((frozen, plan, resume))
                         or {"combined": {}})
-    assert confirm_guard.main(["--config", str(cfg_path), "--dry-run", "--out", str(tmp_path / "s"), "--seeds", "0",
+    assert confirm_script.main(["--version", "1", "--config", str(cfg_path), "--dry-run", "--out", str(tmp_path / "s"), "--seeds", "0",
                                "--epochs", "1"]) == 0
     (frozen, plan, resume), = seen
     assert frozen == cfg_path.parent / "guard_frozen.yaml" and plan.dry_run and plan.train_seeds == (0,)
     assert not resume
     with pytest.raises(SystemExit, match="dry run"):
-        confirm_guard.main(["--config", str(cfg_path), "--epochs", "1"])
-    confirm_guard.main(["--config", str(cfg_path), "--resume"])
+        confirm_script.main(["--version", "1", "--config", str(cfg_path), "--epochs", "1"])
+    confirm_script.main(["--version", "1", "--config", str(cfg_path), "--resume"])
     assert not seen[-1][1].dry_run and seen[-1][2]
 
 

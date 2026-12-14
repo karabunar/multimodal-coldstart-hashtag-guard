@@ -1,15 +1,15 @@
 import pandas as pd
 import pytest
 
-from crossmodal_guard import tuning_v2
-from crossmodal_guard.tuning_v2 import KEYS, measure, row_for, select, settings, summarise
+from crossmodal_guard import tuning_pooled
+from crossmodal_guard.tuning_pooled import KEYS, measure, row_for, select, settings, summarise
 from tests.test_tuning import INPUTS, SPLIT, fusion_models
 
 
 def test_grid_and_splits():
     grid = settings()
     assert len(grid) == 108 and len({tuple(getattr(p, k) for k in KEYS) for p in grid}) == 108
-    assert not set(tuning_v2.SPLITS) & {1, 2, 3, 4}
+    assert not set(tuning_pooled.SPLITS) & {1, 2, 3, 4}
 
 
 def test_measure_and_row():
@@ -17,7 +17,7 @@ def test_measure_and_row():
     got = measure(INPUTS, SPLIT, fusion_models(), "guard", params, "{}")
     base = measure(INPUTS, SPLIT, fusion_models(), "no_guard", params, "{}")
     row = row_for(0, params, got, base)
-    assert set(got) == set(base) == set(tuning_v2.CONDITIONS)
+    assert set(got) == set(base) == set(tuning_pooled.CONDITIONS)
     assert row["clean_loss"] == pytest.approx((base["clean"] - got["clean"]) / base["clean"])
     assert row["objective"] == pytest.approx(sum(v for c, v in got.items() if c != "clean") / 4)
 

@@ -22,7 +22,7 @@ def sample_gallery(warm_rows: torch.Tensor, n: int = GALLERY_SIZE, seed: int = G
 
 
 def load_fusion(directory, split_seed: int, seed: int, cfg, dim_in: int) -> Recommender:
-    """A fusion model saved by scripts/tune_guard.py."""
+    """A fusion model saved by scripts/tune.py --version 1."""
     weights = torch.load(Path(directory) / f"split{split_seed}_seed{seed}_fusion.pt", map_location="cpu",
                          weights_only=True)
     model = Recommender(list(cfg["modalities"]), dim_in, cfg["dim"])

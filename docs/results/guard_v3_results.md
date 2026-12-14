@@ -1,6 +1,6 @@
 # Guard v3: tek seferlik doğrulama (2026-12-10, split 9 ve 10 cold-test)
 
-Ölçütler koşudan önce yazıldı. Ayar `configs/guard_v3_frozen.yaml`
+Ölçütler koşudan önce yazıldı. Ayar `configs/strict_guard_frozen.yaml`
 (koşudan önce donduruldu). Ham sayılar: `guard_v3_confirm.csv`, `guard_v3_verdict.json`.
 
 | Ölçüt | Split 9 | Split 10 | Birleşik |

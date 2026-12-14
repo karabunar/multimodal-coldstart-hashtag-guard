@@ -10,7 +10,7 @@ from .scenarios import CORRUPTED
 V1 = "guard_v1"
 
 
-def required_keys_v2() -> list[tuple]:
+def required_comparison_keys() -> list[tuple]:
     extra = [("R1", v, c, 0.0 if c == "clean" else RHO) for v in ("guard", V1) for c in ("clean", *CORRUPTED)]
     return list(dict.fromkeys([*required_keys(), *extra]))
 
@@ -19,10 +19,10 @@ def _mean_corrupted(res: dict, variant: str) -> np.ndarray:
     return np.mean([res[("R1", variant, c, RHO)]["ndcg"] for c in CORRUPTED], axis=0)  # per user
 
 
-def judge_v2(res: dict, n_boot: int = 1000) -> dict[str, bool | None]:
+def judge_comparison(res: dict, n_boot: int = 1000) -> dict[str, bool | None]:
     """c1..c9 for one split. c8: beats the first version on clean data; c9: beats it on the mean of the four
     corrupted conditions. KeyError if a cell is missing."""
-    missing = [k for k in required_keys_v2() if k not in res]
+    missing = [k for k in required_comparison_keys() if k not in res]
     if missing:
         raise KeyError(f"results lack {len(missing)} cells the criteria need: {missing}")
     beats = lambda a, b: bool(paired_bootstrap(a, b, n_boot)[1] > 0)

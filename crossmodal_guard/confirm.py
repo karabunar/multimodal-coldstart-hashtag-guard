@@ -1,4 +1,4 @@
-"""The one-shot confirmation run : the frozen guard on the cold-test items of splits 1 and 2,
+"""The one-shot confirmation run: the frozen guard on the cold-test items of splits 1 and 2,
 judged once by the pre-registered criteria (criteria.judge and criteria.combine, unchanged).
 
 A dry run takes the same path on the cold-validation items of the tuning split only and writes only to a scratch

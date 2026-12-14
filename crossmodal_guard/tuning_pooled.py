@@ -6,7 +6,7 @@ import numpy as np
 import pandas as pd
 
 from .experiment import Inputs, Split, evaluate
-from .guard_v2 import GuardV2, GuardV2Params
+from .soft_guard import SoftGuard, SoftGuardParams
 from .tuning import CONDITIONS, HARD_OLD, RHO
 
 SPLITS = (0, 5, 6)  # 1 and 2 have been seen; 3 and 4 are kept for a confirmation run
@@ -21,20 +21,20 @@ SPLIT_LIMIT = 0.02  # and on any single one of them
 KEYS = ["tag_pct", "title_pct", "freq_weight", "min_tags", "blend"]
 
 
-def settings() -> list[GuardV2Params]:
-    return [GuardV2Params(tag, title, "repair", K, freq, least, blend)
+def settings() -> list[SoftGuardParams]:
+    return [SoftGuardParams(tag, title, "repair", K, freq, least, blend)
             for tag, freq, least, title, blend in product(TAG_PCTS, FREQ_WEIGHTS, MIN_TAGS, TITLE_PCTS, BLENDS)]
 
 
-def measure(inputs: Inputs, split: Split, models: dict, variant: str, params: GuardV2Params,
+def measure(inputs: Inputs, split: Split, models: dict, variant: str, params: SoftGuardParams,
             template: str) -> dict[str, float]:
     """Mean cold-val NDCG@20 of R1 per condition under `variant`."""
     res = evaluate(inputs, split, "val", models, params, HARD_OLD, CONDITIONS, (RHO,), (variant,), ("R1",), template,
-                   guard_cls=GuardV2)
+                   guard_cls=SoftGuard)
     return {c: float(np.mean(res[("R1", variant, c, 0.0 if c == "clean" else RHO)]["ndcg"])) for c in CONDITIONS}
 
 
-def row_for(split_seed: int, params: GuardV2Params, measured: dict, no_guard: dict) -> dict:
+def row_for(split_seed: int, params: SoftGuardParams, measured: dict, no_guard: dict) -> dict:
     corrupted = [measured[c] for c in CONDITIONS if c != "clean"]
     return {"split": split_seed, **{k: getattr(params, k) for k in KEYS}, **measured,
             "clean_loss": (no_guard["clean"] - measured["clean"]) / no_guard["clean"],

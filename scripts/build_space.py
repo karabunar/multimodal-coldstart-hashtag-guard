@@ -1,7 +1,7 @@
 """Assemble space/ for Hugging Face: app code, requirements, the demo state (split 0, training seed 0) and
 the covers it shows. Replaces its own files in space/ and deletes nothing else. Nothing is uploaded.
 Usage: python scripts/build_space.py [--config configs/guard.yaml] [--frames DIR]
-Needs guard_frozen.yaml (next to the config), the models saved by tune_guard.py and gallery_gap.json."""
+Needs guard_frozen.yaml (next to the config), the models saved by tune.py --version 1 and gallery_gap.json."""
 import argparse
 import json
 import sys
