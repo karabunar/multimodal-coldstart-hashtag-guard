@@ -36,7 +36,9 @@ without it the demo says that results are pending.
 are met on both splits, as required; C1, C2, C3, C6 and C7 are not (C2 and C7 hold on split 1 only). `results/` is not
 in the repository (gitignored); the verdict is archived as
 `docs/results/guard_verdict.json` and the results, negative ones included, are summarised in
-`docs/results/guard_results.md`. Deviations from the protocol: `docs/guard_deviations.md`.
+`docs/results/guard_results.md`. One deviation from the protocol, made
+before any test run: titles left empty by `drop_all_tags` or `blocklist` take the guard's fallback instead of no text,
+which strengthens these competitors.
 
 **Do not rerun `tune.py --version 1` or `confirm.py --version 1`.** Both belong to a run that is done. The former overwrites
 `configs/guard_frozen.yaml` and the split-0 models in `results/guard/models/` (which `gallery_gap.py` and

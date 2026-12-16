@@ -9,8 +9,9 @@ dışındadır (post hoc).
 **Protokol.** Önceden kayıtlı, tek seferlik doğrulama: split 1 ve 2'nin cold-test öğeleri (split başına 1.922 öğe;
 25.648 ve 25.083 kullanıcı), 3 eğitim seed'i (0, 1, 2), 10 epoch, 1000 bootstrap örneği. Dondurulmuş parametreler
 (`configs/guard_frozen.yaml`): guard `tag_pct` 30, `title_pct` 40, fallback `repair`, k 10; hard_repair `pct` 1, k 5.
-Kod commit'i `f041788`, çalışma 2026-12-03 16:19-18:09, tek deneme, yeniden başlatma yok. Sapmalar:
-`docs/guard_deviations.md`. Gecikme (`profile.csv`; `Guard.check`, metin önbelleği olmadan, 50 öğe, 3 tekrar): öğe
+Kod commit'i `f041788`, çalışma 2026-12-03 16:19-18:09, tek deneme, yeniden başlatma yok. Protokolden
+tek sapma, test çalışmasından önce: drop_all_tags ve blocklist'in boş bıraktığı başlıklar metinsiz kalmak yerine
+guard'ın fallback'ini alır; bu, rakipleri güçlendirir. Gecikme (`profile.csv`; `Guard.check`, metin önbelleği olmadan, 50 öğe, 3 tekrar): öğe
 başına 3.8 ms (GPU), 10.2 ms (CPU). "Yener" = kullanıcı başına farkın eşleştirilmiş bootstrap %95 aralığının alt ucu 0'ın
 üstünde (C1'de no_guard ortalamasının −%2'sinin üstünde). Bir ölçüt yalnız iki split'te de geçerse karşılanmış sayılır.
 

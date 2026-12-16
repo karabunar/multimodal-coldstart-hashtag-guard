@@ -69,7 +69,7 @@ def _with_text(feats: dict, ids: list[int], text: torch.Tensor) -> dict:
 
 def _remove_tags(scn: Scenario, ids: list[int], guard: Guard, removes) -> Applied:
     """Re-encode every title that loses a tag. A title with nothing left takes the guard's fallback, as an empty
-    title does in Guard.check (owner-approved deviation, docs/guard_deviations.md); without a visual it has no text."""
+    title does in Guard.check (a deviation from the protocol, see README.md); without a visual it has no text."""
     remaining = {}
     for r in ids:
         if scn.titles[r] is None:

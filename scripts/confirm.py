@@ -3,7 +3,7 @@ refused when its verdict.json exists.
 
   python scripts/confirm.py --version 1            splits 1 and 2 -> results/guard/confirm/
       Refuses if guard_frozen.yaml or the code is not committed. --resume reuses what an interrupted attempt saved
-      (log why in docs/guard_deviations.md). --dry-run [--out DIR] [--seeds 0 ...] [--epochs N] takes the same path
+      (record why). --dry-run [--out DIR] [--seeds 0 ...] [--epochs N] takes the same path
       on the cold-validation items of split 0.
   python scripts/confirm.py --version 2            splits 3 and 4 -> results/guard_v2/confirm/
       --dry-run --out DIR: split 0 cold-validation, one seed, one epoch.

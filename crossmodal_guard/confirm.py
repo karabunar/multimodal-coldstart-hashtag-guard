@@ -542,7 +542,7 @@ def _start_attempt(plan: Plan, frozen: Frozen, code: dict, resume: bool, started
     record = json.loads(json.dumps({"plan": plan.record(), "frozen": frozen.raw}))
     if computed and not resume:
         raise SystemExit(f"{plan.out} holds {len(computed)} results of an earlier attempt. Pass --resume to reuse them "
-                         "(and log why in docs/guard_deviations.md), or move them away.")
+                         "(and record why), or move them away.")
     if computed:
         saved = json.loads((raw / "plan.json").read_text()) if (raw / "plan.json").is_file() else None
         if saved != record:
@@ -704,7 +704,7 @@ def _report(plan: Plan, frozen: Frozen, code: dict, attempts: list, started: str
         "n_users": {s: d["n_users"] for s, d in saved.items()}, "n_items": {s: d["n_items"] for s, d in saved.items()},
         "timings": {"splits": {s: d["timings"] for s, d in saved.items()}, "profile_s": profile["seconds"],
                     "report_s": time.time() - start},
-        "deviations": "docs/guard_deviations.md", "started": started, "finished": _now()}
+        "deviations": "docs/results/guard_results.md", "started": started, "finished": _now()}
     text = json.dumps(build_verdict(verdicts, combined, details, run_info), indent=2, allow_nan=False)
     _write(plan.out / VERDICT, text)
     log(f"wrote {plan.out / VERDICT}: combined {combined}")

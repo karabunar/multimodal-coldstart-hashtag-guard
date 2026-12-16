@@ -127,7 +127,7 @@ def test_drop_all_tags_keeps_only_the_body():
 @pytest.mark.parametrize("fallback", ["repair", "visual_only"])
 @pytest.mark.parametrize("name", ["drop_all_tags", "blocklist"])
 def test_a_title_left_empty_takes_the_guard_fallback(name, fallback):
-    """Owner-approved deviation (docs/guard_deviations.md): as in Guard.check for an empty title."""
+    """Deviation from the protocol (see README.md): as in Guard.check for an empty title."""
     c = ctx(fallback, blocklist={"car"})
     scn = scenario_with("# car")  # visual cat: the guard's repair finds the cat neighbour
     a = apply_variant(name, scn, ROWS, c, 0)
