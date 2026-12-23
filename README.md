@@ -3,6 +3,8 @@
 Cold-start multimodal short-video recommendation (MicroLens-50k) under text corruption, and a hashtag-level guard layer
 in front of a content-based recommender, with a Gradio demo.
 
+The submitted version is git tag `v1` (`git checkout v1`).
+
 ## Quick example (no dataset, no download)
 Python 3.13.9; exact package versions are in `requirements.txt`.
 ```bash
