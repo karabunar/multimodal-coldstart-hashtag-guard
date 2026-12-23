@@ -5,6 +5,10 @@ in front of a content-based recommender, with a Gradio demo.
 
 The submitted version is git tag `v1` (`git checkout v1`).
 
+- [Demo recording](docs/demo/demo_recording.mp4): one minute, a case that works and a case that fails
+- [Presentation](docs/slides/presentation.html): one HTML file, download it and open it in a browser
+- [AI usage statement](docs/ai_usage.pdf)
+
 ## Quick example (no dataset, no download)
 Python 3.13.9; exact package versions are in `requirements.txt`.
 ```bash
@@ -120,8 +124,8 @@ data/frames_raw/MicroLens-50k_frames_interval_1_number_5/<id>-<1..5>.jpg   # fiv
 ```
 The videos themselves and the audio are not needed.
 
-**Terms.** MicroLens (Westlake University) is used for academic research only and is not redistributed here. The demo
-bundle holds a 2,000-video gallery (embeddings and hashtags; none where they would spell out a training title), 500
+**Terms.** MicroLens (Westlake University) is used for academic research only and its files are not redistributed here;
+the demo recording and the presentation show a few covers and titles as examples. The demo bundle holds a 2,000-video gallery (embeddings and hashtags; none where they would spell out a training title), 500
 covers, 200 held-out videos as ready items with their titles, anonymous user embeddings and the trained recommender; no
 training titles and no videos. Check the MicroLens terms of use before publishing it.
 
